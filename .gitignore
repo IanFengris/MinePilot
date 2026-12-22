@@ -1,0 +1,31 @@
+# PHP / Composer
+/vendor/
+**/vendor/
+composer.phar
+
+# Node / frontend builds
+node_modules/
+/public/build/
+/public/hot
+
+# Laravel / env
+.env
+.env.*
+!.env.example
+/storage/*.key
+.phpunit.result.cache
+.phpunit.cache/
+.pint.cache
+.phpstan.cache
+coverage/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code local settings
+.claude/settings.local.json

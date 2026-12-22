@@ -18,7 +18,7 @@ use MinePilot\Enums\StepType;
 
 /**
  * Permanent audit entry for one applied (or failed) plan step.
- * unique(plan_hash, step_index) is the idempotency key for re-running a plan.
+ * unique(execution_id, step_index) is the idempotency key for re-running a plan.
  *
  * @property int $id
  * @property string $uuid

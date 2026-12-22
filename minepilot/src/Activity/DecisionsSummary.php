@@ -21,7 +21,8 @@ final class DecisionsSummary
     /** @return list<DecisionItem> */
     public function build(ConversationState $state): array
     {
-        $limit = (int) config('minepilot.activity_decision_chars');
+        // Str::limit appends "...", which counts towards the configured length.
+        $limit = (int) config('minepilot.activity_decision_chars') - 3;
         $items = [];
 
         foreach ($state->messages as $message) {

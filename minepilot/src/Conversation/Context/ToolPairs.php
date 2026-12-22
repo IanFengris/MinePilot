@@ -25,21 +25,27 @@ final class ToolPairs
     {
         $messages = $this->dropLeadingResults($messages);
         $repaired = [];
+        $missing = [];
 
         foreach ($messages as $index => $message) {
+            // Gemini and Ollama send results without a call id, so placeholders go after the real results.
+            if ($message->role !== MessageRole::Tool) {
+                array_push($repaired, ...$missing);
+                $missing = [];
+            }
             $repaired[] = $message;
             if ($message->role === MessageRole::Assistant && $message->toolCalls !== []) {
                 $answered = $this->answeredIds($messages, $index + 1);
                 foreach ($message->toolCalls as $call) {
                     /** @var ToolCall $call */
                     if (! in_array($call->id, $answered, true)) {
-                        $repaired[] = new Message(MessageRole::Tool, __('minepilot::chat.tools.interrupted'), [], [], $call->id);
+                        $missing[] = new Message(MessageRole::Tool, __('minepilot::chat.tools.interrupted'), [], [], $call->id);
                     }
                 }
             }
         }
 
-        return $this->endWithUser($repaired);
+        return $this->endWithUser([...$repaired, ...$missing]);
     }
 
     /**

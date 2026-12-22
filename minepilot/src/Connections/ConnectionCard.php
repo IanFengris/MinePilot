@@ -63,6 +63,9 @@ final readonly class ConnectionCard
 
         $key = (string) ($credentials['api_key'] ?? '');
 
-        return $key === '' ? null : self::MASK.substr($key, -self::KEY_LAST_CHARS);
+        // A short key (possible on self-hosted servers) would be shown almost whole.
+        $tail = strlen($key) > 3 * self::KEY_LAST_CHARS ? substr($key, -self::KEY_LAST_CHARS) : '';
+
+        return $key === '' ? null : self::MASK.$tail;
     }
 }

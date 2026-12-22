@@ -133,7 +133,7 @@ final class PlanExecutor
             $started = $this->clock->now();
             try {
                 // Exclusions are read fresh: the user may have added one after approving.
-                $exclusions = $this->store->get($user->id, $server->id)?->exclusions ?? [];
+                $exclusions = $this->store->get($user->id, $server->id)->exclusions ?? [];
                 $this->checker->assertNotExcluded([$step], $exclusions, $server);
                 $result = $this->runner->run($request, $step, $user, $server);
             } catch (Throwable $e) {

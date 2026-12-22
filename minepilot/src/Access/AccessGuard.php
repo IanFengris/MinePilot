@@ -8,6 +8,7 @@ namespace MinePilot\Access;
 
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Support\Facades\Context;
 use MinePilot\Detection\MinecraftEnabledResolver;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\PowerAction;
@@ -145,11 +146,23 @@ final class AccessGuard
     private function firstMissing(User $user, Server $server, array $keys): ?string
     {
         foreach ($keys as $key) {
-            if (! $user->can($key, $server)) {
+            if (! $this->holds($user, $server, $key)) {
                 return $key;
             }
         }
 
         return null;
+    }
+
+    /** Whether the user holds this one permission key on the server right now. */
+    public function holds(User $user, Server $server, string $key): bool
+    {
+        // SECURITY: Pelican memoizes permission answers in Laravel's Context, which is copied into queued jobs.
+        // Without dropping them, a permission revoked after approval would still pass at execution (rule 9.2).
+        $memo = "users.{$user->id}.servers.{$server->id}";
+        Context::forget(["{$memo}.{$key}", "{$memo}:update"]);
+        $server->unsetRelation('subusers');
+
+        return $user->can($key, $server);
     }
 }

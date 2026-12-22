@@ -29,6 +29,10 @@ final class PelicanServerGateway implements ServerGateway
 {
     private const MS_PER_SECOND = 1000;
 
+    private const HTTP_FIRST_ERROR = 400;
+
+    private const HTTP_BAD_GATEWAY = 502;
+
     private readonly GatewayPaths $paths;
 
     public function __construct(
@@ -155,8 +159,12 @@ final class PelicanServerGateway implements ServerGateway
 
     public function sendCommand(Server $s, string $command): void
     {
-        // send() lives on the model, not on a daemon repository.
-        $this->errors->run(fn () => $s->send($command));
+        // send() lives on the model, not on a daemon repository, and unlike those it never throws on a
+        // refused request: without this check a command to a stopped server would be reported as run.
+        $status = $this->errors->run(fn (): int => $s->send($command)->getStatusCode());
+        if ($status >= self::HTTP_FIRST_ERROR) {
+            throw new GatewayFailure($status === self::HTTP_BAD_GATEWAY ? 'server_offline' : 'daemon_error');
+        }
     }
 
     public function power(Server $s, PowerAction $action): void

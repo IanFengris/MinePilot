@@ -106,8 +106,16 @@ final class PelicanServerGatewayTest extends FeatureTestCase
 
     public function test_send_command_calls_send_on_the_model(): void
     {
-        $this->server->shouldReceive('send')->once()->with('say hi');
+        $this->server->shouldReceive('send')->once()->with('say hi')->andReturn(new PsrResponse(204));
 
+        $this->gateway->sendCommand($this->server, 'say hi');
+    }
+
+    public function test_send_command_fails_when_the_daemon_refuses_it(): void
+    {
+        $this->server->shouldReceive('send')->once()->andReturn(new PsrResponse(502));
+
+        $this->expectException(GatewayFailure::class);
         $this->gateway->sendCommand($this->server, 'say hi');
     }
 

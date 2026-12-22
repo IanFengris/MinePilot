@@ -195,6 +195,22 @@ test('test_real_subuser_only_gets_granted_permissions', function () {
         ->and(guard()->can($user, $server, AiPermission::FileWrite))->toBeFalse();
 });
 
+test('test_revoked_permission_is_seen_although_pelican_memoized_the_old_answer', function () {
+    $server = minecraftServer();
+    $user = User::factory()->create();
+    $subuser = Subuser::query()->create([
+        'user_id' => $user->id,
+        'server_id' => $server->id,
+        'permissions' => ['minepilot.file_write', 'file.update'],
+    ]);
+    expect(guard()->can($user, $server, AiPermission::FileWrite))->toBeTrue();
+
+    // Same request context and same Server object, as in a queued job that inherited the context.
+    $subuser->update(['permissions' => ['file.update']]);
+
+    expect(guard()->can($user, $server, AiPermission::FileWrite))->toBeFalse();
+});
+
 test('test_real_stranger_has_nothing', function () {
     $server = minecraftServer();
     $stranger = User::factory()->create();

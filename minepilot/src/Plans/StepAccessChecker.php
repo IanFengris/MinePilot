@@ -67,7 +67,7 @@ final class StepAccessChecker
     private function assertNative(User $user, Server $server, array $keys): void
     {
         foreach ($keys as $key) {
-            if (! $user->can($key, $server)) {
+            if (! $this->access->holds($user, $server, $key)) {
                 throw new AccessDenied($key);
             }
         }

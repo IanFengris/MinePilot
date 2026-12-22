@@ -84,7 +84,8 @@ final class StepPreflight
     {
         $marker = (string) config('minepilot.redaction_marker');
 
-        array_walk_recursive($step->params, static function (mixed $value) use ($marker): void {
+        $params = $step->params; // a copy: the function takes a reference, which a readonly property refuses
+        array_walk_recursive($params, static function (mixed $value) use ($marker): void {
             if (is_string($value) && str_contains($value, $marker)) {
                 throw new RedactedContentWrite();
             }

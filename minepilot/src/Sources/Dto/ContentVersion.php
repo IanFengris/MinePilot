@@ -6,7 +6,10 @@ declare(strict_types=1);
 
 namespace MinePilot\Sources\Dto;
 
-/** A downloadable version of a project. trusted=false for direct URLs. */
+/**
+ * A downloadable version of a project. trusted=false for direct URLs.
+ * manualDownloadRequired (downloadUrl is then empty): the author or site does not allow automatic download.
+ */
 final readonly class ContentVersion
 {
     /**
@@ -25,6 +28,8 @@ final readonly class ContentVersion
         public string $author,
         public string $sourceKey,
         public bool $trusted,
+        public ?string $sha256 = null,
+        public bool $manualDownloadRequired = false,
     ) {
     }
 }

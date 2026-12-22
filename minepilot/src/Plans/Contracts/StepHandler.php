@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Plans\Contracts;
 
 use App\Models\Server;
+use App\Models\User;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\StepType;
@@ -31,7 +32,11 @@ interface StepHandler
 
     public function backupKind(PlanStep $step): BackupKind;
 
-    public function execute(PlanStep $step, Server $server): StepOutcome;
+    /**
+     * @param  User|null  $actor  the user who approved the plan; required only by steps that act in their name
+     *                            (backup_restore). Optional so two-argument callers keep working (MC-08 interface change).
+     */
+    public function execute(PlanStep $step, Server $server, ?User $actor = null): StepOutcome;
 
     public function verify(PlanStep $step, Server $server, StepOutcome $outcome): bool;
 }

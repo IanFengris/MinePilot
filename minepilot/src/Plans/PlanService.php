@@ -1,0 +1,167 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+namespace MinePilot\Plans;
+
+use App\Models\Server;
+use App\Models\User;
+use Illuminate\Support\Str;
+use MinePilot\Conversation\ConversationState;
+use MinePilot\Conversation\ConversationStore;
+use MinePilot\Enums\PlanStatus;
+use MinePilot\Enums\StepType;
+use MinePilot\Exceptions\MinePilotException;
+use MinePilot\Plans\Contracts\PlanReviewer;
+use MinePilot\Plans\Exceptions\InvalidPlan;
+use MinePilot\Support\Clock;
+
+/**
+ * Creates plans from AI proposals (plan 8.4 steps 1-5) and moves open plans to superseded/cancelled.
+ * Every state change is bound to a conversation id + run id (decision 7). Never executes a step.
+ */
+final class PlanService
+{
+    /** Terminal plans kept in the conversation state; older ones are dropped. */
+    private const DEFAULT_HISTORY = 20;
+
+    public function __construct(
+        private readonly PlanProposalParser $parser,
+        private readonly PlanStepChecker $checker,
+        private readonly BackupStepInserter $backups,
+        private readonly PlanHasher $hasher,
+        private readonly ConversationStore $store,
+        private readonly Clock $clock,
+        private readonly ?PlanReviewer $reviewer = null,
+    ) {
+    }
+
+    /**
+     * @param  array<string, mixed>  $proposal raw propose_plan arguments
+     *
+     * @throws MinePilotException any step problem, missing permission, stale conversation or non-Agent mode
+     */
+    public function createFromProposal(User $user, Server $server, array $proposal, ConversationRef $ref): Plan
+    {
+        $parsed = $this->parser->parse($proposal);
+        $this->assertRestoreAlone($parsed->steps);
+
+        $steps = [];
+        foreach ($this->backups->insert($parsed->steps, $server, $parsed->title) as $step) {
+            $steps[] = $this->checker->check($user, $server, $step);
+        }
+
+        $plan = new Plan((string) Str::uuid(), $parsed->title, $steps, $parsed->exclusions,
+            PlanStatus::AwaitingApproval, '', [], $user->id, $this->clock->now());
+        $plan = $plan->withHash($this->hasher->hash($plan))->withReviewerNotes($this->reviewNotes($plan));
+
+        $this->store->update($user->id, $server->id, function (ConversationState $state) use ($ref, $plan): void {
+            $this->assertCurrent($state, $ref);
+            if (! $state->mode->canPropose()) {
+                throw new InvalidPlan('not_agent_mode');
+            }
+            $this->moveOpen($state, PlanStatus::Superseded);
+            $state->plans[$plan->id] = $plan;
+            $this->prune($state);
+        });
+
+        return $plan;
+    }
+
+    /** @return int number of plans superseded; 0 when the reference is stale */
+    public function supersedeOpenPlans(User $user, Server $server, ConversationRef $ref): int
+    {
+        return $this->transition($user, $server, $ref, PlanStatus::Superseded);
+    }
+
+    /** @return int number of plans cancelled; 0 when the reference is stale */
+    public function cancelOpenPlans(User $user, Server $server, ConversationRef $ref): int
+    {
+        return $this->transition($user, $server, $ref, PlanStatus::Cancelled);
+    }
+
+    private function transition(User $user, Server $server, ConversationRef $ref, PlanStatus $to): int
+    {
+        $count = 0;
+        try {
+            $this->store->update($user->id, $server->id, function (ConversationState $state) use ($ref, $to, &$count): void {
+                $this->assertCurrent($state, $ref);
+                $count = $this->moveOpen($state, $to);
+            });
+        } catch (InvalidPlan) {
+            // A stale caller (late job, old tab) must not touch a newer conversation; throwing keeps the store unchanged.
+            return 0;
+        }
+
+        return $count;
+    }
+
+    private function moveOpen(ConversationState $state, PlanStatus $to): int
+    {
+        $count = 0;
+        foreach ($state->plans as $id => $plan) {
+            if ($plan->status->isOpen()) {
+                $state->plans[$id] = $plan->withStatus($to);
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    private function assertCurrent(ConversationState $state, ConversationRef $ref): void
+    {
+        if (! $ref->matches($state)) {
+            throw new InvalidPlan('stale_conversation');
+        }
+    }
+
+    /** @param list<PlanStep> $steps */
+    private function assertRestoreAlone(array $steps): void
+    {
+        foreach ($steps as $step) {
+            if ($step->type === StepType::BackupRestore && count($steps) > 1) {
+                throw new InvalidPlan('restore_must_be_alone');
+            }
+        }
+    }
+
+    /** @return list<string> */
+    private function reviewNotes(Plan $plan): array
+    {
+        if ($this->reviewer === null) {
+            return [];
+        }
+
+        try {
+            $result = $this->reviewer->review($plan);
+        } catch (MinePilotException) {
+            return [__('minepilot::plans.reviewer.unavailable')];
+        }
+
+        $notes = array_values(array_map('strval', $result['notes']));
+        $verdict = $result['verdict'];
+        if ($verdict !== PlanReviewer::VERDICT_OK && $verdict !== PlanReviewer::VERDICT_CONCERNS) {
+            $notes[] = __('minepilot::plans.reviewer.unknown_verdict');
+        } elseif ($verdict === PlanReviewer::VERDICT_CONCERNS && $notes === []) {
+            $notes[] = __('minepilot::plans.reviewer.concerns_without_notes');
+        }
+
+        return $notes;
+    }
+
+    private function prune(ConversationState $state): void
+    {
+        $limit = (int) config('minepilot.plan_history_limit', self::DEFAULT_HISTORY);
+        foreach ($state->plans as $id => $plan) {
+            if (count($state->plans) <= $limit) {
+                return;
+            }
+            if ($plan->status->isTerminal()) {
+                unset($state->plans[$id]);
+            }
+        }
+    }
+}

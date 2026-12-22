@@ -1,0 +1,100 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+use MinePilot\Security\RedactionRules;
+use MinePilot\Security\SecretRedactor;
+
+function redactor(): SecretRedactor
+{
+    return new SecretRedactor(new RedactionRules());
+}
+
+test('test_redacts_secret_keys_in_properties_files', function () {
+    $out = redactor()->redactFile('server.properties', "motd=Hello\nrcon.password=hunter2\nmanagement-server-secret = abc\nmax-players=20\n");
+
+    expect($out)->toContain('rcon.password=«redacted:rcon.password»')
+        ->toContain('management-server-secret = «redacted:management-server-secret»')
+        ->toContain('motd=Hello')->toContain('max-players=20')->not->toContain('hunter2');
+});
+
+test('test_redacts_secret_keys_in_yaml_files', function () {
+    $yaml = "database:\n  password: s3cret # comment\n  host: localhost\nlist:\n  - token: abc123\n'api-key': \"k\"\n";
+
+    $out = redactor()->redactFile('config.yml', $yaml);
+
+    expect($out)->toContain('password: «redacted:password»')->toContain('- token: «redacted:token»')
+        ->toContain("'api-key': «redacted:api-key»")->toContain('host: localhost')->toContain('database:')
+        ->not->toContain('s3cret')->not->toContain('abc123');
+});
+
+test('test_redacts_secret_keys_in_toml_files_including_velocity_forwarding', function () {
+    $out = redactor()->redactFile('velocity.toml', "motd = \"Hi\"\nforwarding-secret-file = \"forwarding.secret\"\nplayer-info-forwarding-mode = \"modern\"\n");
+
+    expect($out)->toContain('forwarding-secret-file = «redacted:forwarding-secret-file»')->toContain('motd = "Hi"');
+});
+
+test('test_redacts_secret_keys_in_json_files', function () {
+    $json = '{"name": "x", "apiKey": "abc-def", "nested": {"token": 12345, "ok": true}, "password": {"a": 1}}';
+
+    $out = redactor()->redactFile('settings.json', $json);
+
+    expect($out)->toContain('"apiKey": "«redacted:apiKey»"')->toContain('"token": "«redacted:token»"')
+        ->toContain('"name": "x"')->toContain('"ok": true')->not->toContain('abc-def')->not->toContain('12345');
+    expect(json_decode($out, true))->toBeArray();
+});
+
+test('test_redacts_secret_keys_in_conf_files', function () {
+    expect(redactor()->redactFile('app.conf', "user=a\nsecret: xyz\n"))->toContain('secret: «redacted:secret»')->not->toContain('xyz');
+});
+
+test('test_ignores_commented_lines_and_non_secret_keys', function () {
+    $text = "# password=hunter2\nmotd=Hi\n";
+
+    expect(redactor()->redactFile('server.properties', $text))->toBe($text);
+});
+
+test('test_keeps_crlf_line_endings_intact', function () {
+    $out = redactor()->redactFile('a.properties', "a=1\r\npassword=x\r\nb=2\r\n");
+
+    expect($out)->toBe("a=1\r\npassword=«redacted:password»\r\nb=2\r\n");
+});
+
+test('test_redacts_free_text_secrets_in_any_file', function () {
+    $sk = 'sk-'.str_repeat('A', 24);
+    $gh = 'ghp_'.str_repeat('b', 36);
+    $jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_DEF-123';
+
+    $out = redactor()->redactFile('notes.txt', "key $sk and $gh and $jwt end");
+
+    expect($out)->toBe('key «redacted:api_key» and «redacted:github_token» and «redacted:jwt» end');
+});
+
+test('test_free_text_pattern_does_not_fire_inside_ordinary_words', function () {
+    $text = 'task-'.str_repeat('a', 30);
+
+    expect(redactor()->redactText($text))->toBe($text);
+});
+
+test('test_forwarding_secret_file_is_fully_redacted', function () {
+    $out = redactor()->redactFile('some/dir/Forwarding.Secret', "line1\nline2");
+
+    expect($out)->toBe('«redacted:Forwarding.Secret»')->not->toContain('line1');
+});
+
+test('test_redaction_is_idempotent', function () {
+    $once = redactor()->redactFile('server.properties', "rcon.password=hunter2\n");
+
+    expect(redactor()->redactFile('server.properties', $once))->toBe($once);
+});
+
+test('test_redact_text_does_not_apply_config_key_rules', function () {
+    expect(redactor()->redactText('password=hunter2'))->toBe('password=hunter2');
+});
+
+test('test_contains_placeholder_detects_redacted_values', function () {
+    expect(redactor()->containsPlaceholder('a=«redacted:password»'))->toBeTrue()
+        ->and(redactor()->containsPlaceholder('a=b'))->toBeFalse();
+});

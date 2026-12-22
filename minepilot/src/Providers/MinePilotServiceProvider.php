@@ -17,6 +17,9 @@ use MinePilot\Support\Net\ResolvingUrlValidator;
 use MinePilot\Detection\Contracts\EggMappingStore;
 use MinePilot\Detection\EggMappingRegistrar;
 use MinePilot\Enums\AiPermission;
+use MinePilot\Jobs\Contracts\ResumesAgent;
+use MinePilot\Jobs\NullResumesAgent;
+use MinePilot\Jobs\PruneBackupsJob;
 use MinePilot\Livewire\StatusPill;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Server\PelicanServerGateway;
@@ -43,6 +46,8 @@ final class MinePilotServiceProvider extends ServiceProvider
         $this->app->bind(OAuthConnector::class, ChatGptPlanConnector::class);
         $this->app->bind(UrlValidator::class, ResolvingUrlValidator::class);
         $this->app->bind(EggMappingStore::class, EggMappingRegistrar::class);
+        // Replaced by the real agent resumer in MC-12.
+        $this->app->bind(ResumesAgent::class, NullResumesAgent::class);
 
         // Signature (Panel 1.0.0): registerCustomPermissions(string $name, array $permissions,
         // ?string $translationPrefix, null|string|BackedEnum $icon, ?bool $hidden).
@@ -61,7 +66,7 @@ final class MinePilotServiceProvider extends ServiceProvider
         Livewire::component('minepilot-status-pill', StatusPill::class);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            // PLACEHOLDER (MC-09): $schedule->job(new PruneBackupsJob(), config('minepilot.queue'))->daily();
+            $schedule->job(new PruneBackupsJob(), config('minepilot.queue'))->daily();
         });
     }
 }

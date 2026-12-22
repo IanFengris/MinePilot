@@ -133,4 +133,91 @@ return [
 
     // Wings version shown in the "recommended" banner when a node runs older (R18).
     'recommended_wings_version' => '1.0.0',
+
+    // --- Web research (MC-22) -------------------------------------------------
+
+    // Ports SafeHttp may connect to (plan 9.10: only 80 and 443).
+    'web_allowed_ports' => [80, 443],
+
+    // Redirects SafeHttp follows; every target is vetted again (plan 9.10: max 3).
+    'web_max_redirects' => 3,
+
+    // Timeout (seconds) of a HEAD request through SafeHttp.
+    'web_head_timeout_seconds' => 10,
+
+    // User-Agent sent by SafeHttp and the SearXNG client.
+    'web_user_agent' => 'MinePilot/0.1 (+https://github.com/IanFengris/minepilot)',
+
+    // Longest page text (characters) handed to the AI after HTML conversion.
+    'web_text_max_chars' => 20000,
+
+    // Content types PageFetcher accepts (anything else, such as binaries, is refused).
+    'web_allowed_content_types' => ['text/html', 'application/xhtml+xml', 'text/plain'],
+
+    // Search results returned to the AI per web_search call.
+    'web_search_max_results' => 5,
+
+    // Timeout (seconds) of the SearXNG request.
+    'web_search_timeout_seconds' => 10,
+
+    // Longest snippet (characters) kept per search result.
+    'web_search_snippet_chars' => 300,
+
+    // Longest text (characters) stored in an activity event for a web call.
+    'web_activity_text_chars' => 300,
+
+    // ---- AI tools (MC-07) ----
+
+    // Longest tool output (characters) handed to the model; longer output is cut with a note.
+    'tool_output_max_chars' => 20000,
+
+    // Longest text (characters) stored as input or output of an activity event.
+    'tool_activity_io_max_chars' => 2000,
+
+    // search_files: how many folder levels below the start folder are searched.
+    'tool_search_max_depth' => 4,
+
+    // search_files: maximum number of matches returned.
+    'tool_search_max_results' => 200,
+
+    // search_files: maximum number of folders listed in one search (each one is a call to the node).
+    'tool_search_max_directories' => 150,
+
+    // read_console: lines returned when the AI does not say how many.
+    'tool_console_default_lines' => 200,
+
+    // read_console: the most lines the AI may ask for.
+    'tool_console_max_lines' => 2000,
+
+    // request_read_access: most paths in one request.
+    'tool_read_request_max_paths' => 20,
+
+    // request_read_access: longest reason (characters) shown to the user.
+    'tool_reason_max_chars' => 500,
+
+    // MC-09 executor: seconds the per-server write lock is held. Must exceed the backup wait plus all steps.
+    'executor_lock_seconds' => 3600,
+
+    // MC-09 executor: seconds a job (or a rollback) waits for another writer on the same server.
+    'executor_lock_wait_seconds' => 30,
+
+    // MC-09 backups: longest wait (seconds) for a full Pelican backup to complete.
+    'backup_wait_seconds' => 600,
+
+    // MC-09 backups: seconds between two checks of a running full backup.
+    'backup_poll_seconds' => 5,
+
+    // MC-09 snapshots: filesystem disk and folder that hold file snapshots (never public).
+    'snapshot_disk' => 'local',
+    'snapshot_path' => 'minepilot/snapshots',
+
+    // MC-09 executor: a write containing this marker would destroy a redacted secret and is refused.
+    'redaction_marker' => '«redacted:',
+
+    // MC-09 history: characters of the change summary shown in the table.
+    'history_summary_chars' => 80,
+
+    // MC-09 settings page: upper bounds the owner may enter.
+    'snapshot_retention_days_max' => 3650,
+    'snapshot_max_mb_max' => 102400,
 ];

@@ -37,7 +37,7 @@ final class ResolvingUrlValidator implements UrlValidator
 
     public function assertSafe(string $url, bool $allowPrivate): void
     {
-        [$host, $port] = $this->parse($url);
+        [, $host, $port] = $this->parse($url);
 
         if (! $allowPrivate && ! in_array($port, array_map('intval', (array) config('minepilot.ollama_allowed_ports')), true)) {
             throw new UnsafeUrl('Port is not allowed');
@@ -54,7 +54,34 @@ final class ResolvingUrlValidator implements UrlValidator
         }
     }
 
-    /** @return array{0: string, 1: int} host and port */
+    /**
+     * Resolves and vets a URL for a fetch (MC-22): scheme, host form, an allowed port and EVERY
+     * resolved address must be public. Returns the address the caller must connect to (pin it with
+     * CURLOPT_RESOLVE) so a second DNS answer cannot change the target.
+     *
+     * @param  list<int>  $allowedPorts
+     */
+    public function vet(string $url, array $allowedPorts): VettedUrl
+    {
+        [$scheme, $host, $port] = $this->parse($url);
+
+        if (! in_array($port, $allowedPorts, true)) {
+            throw new UnsafeUrl('Port is not allowed');
+        }
+        $addresses = $this->addresses($host);
+        if ($addresses === []) {
+            throw new UnsafeUrl('Host does not resolve');
+        }
+        foreach ($addresses as $address) {
+            if (! IpRanges::isPublic($address)) {
+                throw new UnsafeUrl('Private, loopback or reserved addresses are not allowed');
+            }
+        }
+
+        return new VettedUrl($scheme, $host, $port, $addresses[0]);
+    }
+
+    /** @return array{0: string, 1: string, 2: int} scheme, host and port */
     private function parse(string $url): array
     {
         $parts = preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1 ? false : parse_url($url);
@@ -66,7 +93,7 @@ final class ResolvingUrlValidator implements UrlValidator
         }
         $this->assertHostForm($host);
 
-        return [$host, (int) ($parts['port'] ?? self::SCHEMES[$scheme])];
+        return [$scheme, $host, (int) ($parts['port'] ?? self::SCHEMES[$scheme])];
     }
 
     private function assertHostForm(string $host): void

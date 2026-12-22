@@ -1,0 +1,188 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+use App\Models\User;
+use Illuminate\Support\Facades\Storage;
+use MinePilot\Enums\ChangeStatus;
+use MinePilot\Enums\PlanStatus;
+use MinePilot\Enums\RiskLevel;
+use MinePilot\Enums\RunStatus;
+use MinePilot\Enums\StepType;
+use MinePilot\Models\ChangeRecord;
+use MinePilot\Models\FileSnapshot;
+use MinePilot\Models\ServerSettings;
+use MinePilot\Plans\Execution\ExecutionRequest;
+use MinePilot\Plans\PlanStep;
+use MinePilot\Tests\Feature\Executor\ExecutorFixture as Fx;
+
+const OLD = "motd=old\n";
+const NEW = "motd=new\n";
+
+test('test_applies_a_file_write_with_snapshot_record_and_summary', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx->gateway->put('server.properties', OLD);
+
+    $fx->run();
+
+    $record = ChangeRecord::query()->firstOrFail();
+    $snapshot = FileSnapshot::query()->firstOrFail();
+    expect($fx->gateway->files['server.properties'])->toBe(NEW)
+        ->and($record->status)->toBe(ChangeStatus::Applied)
+        ->and($record->after_sha256)->toBe(hash('sha256', NEW))
+        ->and($record->execution_id)->toBe($fx->executionId)
+        ->and($snapshot->sha256)->toBe(hash('sha256', OLD))
+        ->and(Storage::disk('local')->get($snapshot->disk_path))->toBe(OLD)
+        ->and($snapshot->disk_path)->toContain('minepilot/snapshots/'.$fx->server->uuid.'/'.$record->uuid)
+        ->and($fx->planStatus())->toBe(PlanStatus::Completed)
+        ->and($fx->state()->runStatus)->toBe(RunStatus::Idle)
+        ->and($fx->lastMessage())->toContain('1 of 1');
+});
+
+test('test_backup_fails_so_nothing_is_written', function () {
+    $fx = (new Fx())->approve([new PlanStep(0, StepType::FileDelete, ['paths' => ['plugins/a.jar']], 'x', RiskLevel::High)]);
+    $fx->gateway->put('plugins/a.jar', 'jar');
+    $fx->gateway->failBackups = true;
+
+    $fx->run();
+
+    expect($fx->gateway->files)->toHaveKey('plugins/a.jar')
+        ->and($fx->gateway->deleted)->toBe([])
+        ->and($fx->gateway->writeLog)->not->toContain('deleteFiles:a.jar')
+        ->and(ChangeRecord::query()->firstOrFail()->status)->toBe(ChangeStatus::Failed)
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed);
+});
+
+test('test_changed_file_stops_the_plan_before_any_write', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx->gateway->put('server.properties', "motd=edited by someone else\n");
+
+    $fx->run();
+
+    expect($fx->gateway->files['server.properties'])->toBe("motd=edited by someone else\n")
+        ->and($fx->gateway->writeLog)->toBe([])
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed)
+        ->and(ChangeRecord::query()->firstOrFail()->status)->toBe(ChangeStatus::Failed);
+});
+
+test('test_rerun_of_the_same_execution_does_not_write_twice', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx->gateway->put('server.properties', OLD);
+    $fx->run();
+
+    // Simulate a redelivered job: the plan is approved again, but the step's record is already applied.
+    $fx->store->update($fx->user->id, $fx->server->id, function ($s): void {
+        $s->plans['plan-1'] = $s->plans['plan-1']->withStatus(PlanStatus::Approved);
+    });
+    $fx->run();
+
+    expect(array_keys(array_filter($fx->gateway->writeLog, fn ($l) => str_starts_with($l, 'writeFile:'))))->toHaveCount(1)
+        ->and(ChangeRecord::query()->count())->toBe(1)
+        ->and($fx->planStatus())->toBe(PlanStatus::Completed);
+});
+
+test('test_mismatched_ids_abort_the_job_without_touching_anything', function (string $field) {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx->gateway->put('server.properties', OLD);
+    $r = $fx->request;
+    $args = [$r->userId, $r->serverId, $r->conversationId, $r->runId, $r->planId, $r->planHash, $r->executionId];
+    $positions = ['conversationId' => 2, 'runId' => 3, 'planHash' => 5, 'executionId' => 6];
+    $args[$positions[$field]] = 'something-else';
+
+    $fx->run(new ExecutionRequest(...$args));
+
+    expect($fx->gateway->writeLog)->toBe([])
+        ->and(ChangeRecord::query()->count())->toBe(0)
+        ->and($fx->planStatus())->toBe(PlanStatus::Approved)
+        ->and($fx->state()->runStatus)->toBe(RunStatus::Executing)
+        ->and($fx->state()->messages)->toBe([]);
+})->with(['conversationId', 'runId', 'planHash', 'executionId']);
+
+test('test_late_job_does_not_recreate_a_deleted_conversation', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx->gateway->put('server.properties', OLD);
+    $fx->store->delete($fx->user->id, $fx->server->id);
+
+    $fx->run();
+
+    expect($fx->store->get($fx->user->id, $fx->server->id))->toBeNull()
+        ->and($fx->gateway->writeLog)->toBe([]);
+});
+
+test('test_same_plan_hash_on_two_servers_does_not_collide', function () {
+    $hash = hash('sha256', 'shared');
+    $a = (new Fx(null, $hash))->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $a->gateway->put('server.properties', OLD);
+    $a->run();
+
+    $b = (new Fx(null, $hash))->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $b->gateway->put('server.properties', OLD);
+    $b->run();
+
+    expect(ChangeRecord::query()->where('plan_hash', $hash)->count())->toBe(2)
+        ->and($b->gateway->files['server.properties'])->toBe(NEW)
+        ->and($b->planStatus())->toBe(PlanStatus::Completed);
+});
+
+test('test_redacted_placeholder_is_never_written', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', "rcon.password=«redacted:rcon.password»\n", OLD)]);
+    $fx->gateway->put('server.properties', OLD);
+
+    $fx->run();
+
+    expect($fx->gateway->files['server.properties'])->toBe(OLD)
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed);
+});
+
+test('test_revoked_permission_blocks_the_step', function () {
+    $stranger = User::factory()->create(); // not owner, no subuser rights
+    $fx = (new Fx($stranger))->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx->gateway->put('server.properties', OLD);
+
+    $fx->run();
+
+    expect($fx->gateway->files['server.properties'])->toBe(OLD)
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed)
+        ->and($fx->lastMessage())->toContain(__('minepilot::history.errors.permission_removed'));
+});
+
+test('test_stop_requested_before_the_job_starts_cancels_the_plan', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx->gateway->put('server.properties', OLD);
+    $fx->store->update($fx->user->id, $fx->server->id, fn ($s) => $s->cancelRequested = true);
+
+    $fx->run();
+
+    expect($fx->gateway->writeLog)->toBe([])
+        ->and($fx->planStatus())->toBe(PlanStatus::Cancelled)
+        ->and($fx->state()->runStatus)->toBe(RunStatus::Idle)
+        ->and($fx->state()->cancelRequested)->toBeFalse();
+});
+
+test('test_auto_rollback_undoes_earlier_steps_when_a_later_step_fails', function () {
+    $fx = (new Fx())->approve([
+        Fx::writeStep(0, 'a.txt', 'A2', 'A1'),
+        Fx::writeStep(1, 'b.txt', 'B2', 'B1'),
+    ]);
+    $fx->gateway->put('a.txt', 'A1')->put('b.txt', 'changed meanwhile');
+    ServerSettings::factory()->create(['server_id' => $fx->server->id, 'auto_rollback' => true]);
+
+    $fx->run();
+
+    expect($fx->gateway->files['a.txt'])->toBe('A1')
+        ->and($fx->gateway->files['b.txt'])->toBe('changed meanwhile')
+        ->and(ChangeRecord::query()->where('step_index', 0)->where('execution_id', $fx->executionId)->first()->status)->toBe(ChangeStatus::RolledBack)
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed);
+});
+
+test('test_job_uses_one_try_and_carries_every_id', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $job = $fx->job();
+
+    expect($job->tries)->toBe(1)
+        ->and($job->executionId)->toBe($fx->executionId)
+        ->and($job->runId)->toBe($fx->request->runId)
+        ->and($job->conversationId)->toBe($fx->request->conversationId);
+});

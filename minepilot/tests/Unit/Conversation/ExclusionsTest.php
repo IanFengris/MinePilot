@@ -38,3 +38,14 @@ test('test_merge_trims_deduplicates_and_caps', function () {
 
     expect($merged)->toBe(['a', 'b', 'c']);
 });
+
+test('test_below_finds_exclusions_inside_a_folder', function () {
+    expect(Exclusions::below('plugins', ['plugins/Essentials'], false))->toBeTrue()
+        ->and(Exclusions::below('plugins/Ess', ['plugins/Essentials'], false))->toBeFalse()
+        ->and(Exclusions::below('plugins', ['plugins/*/config.yml'], true))->toBeTrue()
+        ->and(Exclusions::below('plugins/a', ['plugins/*/config.yml'], true))->toBeTrue()
+        ->and(Exclusions::below('world', ['config/**'], true))->toBeFalse()
+        ->and(Exclusions::below('config/a', ['config/**'], true))->toBeTrue()
+        ->and(Exclusions::below('plugins', ['*.yml'], true))->toBeTrue()
+        ->and(Exclusions::below('plugins', ['*.yml'], false))->toBeFalse();
+});

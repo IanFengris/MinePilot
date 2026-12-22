@@ -7,6 +7,8 @@ declare(strict_types=1);
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Plans\Exceptions\InvalidPlan;
 use MinePilot\Plans\PlanService;
+use MinePilot\Plans\ResolvedContent;
+use MinePilot\Sources\Dto\ContentVersion;
 use MinePilot\Tests\Feature\Plans\PlansFixture as F;
 
 function exclusionsOf(F $f): array
@@ -76,4 +78,43 @@ test('test_set_exclusions_replaces_the_list_and_ignores_a_stale_reference', func
     expect($count)->toBe(2)->and(exclusionsOf($f))->toBe(['a', 'b'])
         ->and($service->setExclusions($f->user, $f->server, $ref, ['c']))->toBe(0)
         ->and(exclusionsOf($f))->toBe(['a', 'b']);
+});
+
+function proposeStep(F $f, string $type, array $params, array $exclusions): mixed
+{
+    $f->state();
+    $proposal = F::proposal([F::step($type, $params)]);
+    $proposal['exclusions'] = $exclusions;
+
+    return app(PlanService::class)->createFromProposal($f->user, $f->server, $proposal, $f->ref());
+}
+
+test('test_a_folder_holding_something_excluded_cannot_be_deleted_moved_or_extracted_into', function (string $type, array $params, array $exclusions) {
+    $f = F::make();
+    $f->gateway->put('plugins/Essentials/config.yml', 'x')->put('plugins/pack.zip', 'zip');
+
+    expect(fn () => proposeStep($f, $type, $params, $exclusions))->toThrow(InvalidPlan::class);
+})->with([
+    ['file_delete', ['paths' => ['plugins']], ['plugins/Essentials']],
+    ['file_rename', ['from' => 'plugins', 'to' => 'old'], ['plugins/Essentials']],
+    ['file_delete', ['paths' => ['plugins/Essentials']], ['*.yml']],
+    ['archive_extract', ['path' => 'plugins/pack.zip'], ['plugins/*/config.yml']],
+]);
+
+test('test_a_plain_file_can_still_be_deleted_beside_glob_exclusions', function () {
+    $f = F::make();
+    $f->gateway->put('plugins/Old.jar', 'jar');
+
+    $plan = proposeStep($f, 'file_delete', ['paths' => ['plugins/Old.jar']], ['*.yml', 'plugins/*/config.yml']);
+
+    expect($plan->steps)->not->toBe([]);
+});
+
+test('test_content_install_into_an_excluded_folder_is_refused', function () {
+    $f = F::make();
+    $version = new ContentVersion('v1', 'WorldEdit', 'WorldEdit.jar', 'https://cdn.example/we.jar', null, null, ['1.21'], ['paper'], 'EngineHub', 'modrinth', true);
+    $f->resolver->result = new ResolvedContent($version, 'plugins', true, []);
+
+    expect(fn () => proposeStep($f, 'content_install', ['source' => 'modrinth', 'project_id' => 'p', 'version_id' => 'v1'], ['plugins']))
+        ->toThrow(fn (InvalidPlan $e) => expect($e->userMessage())->toContain(__('minepilot::exclusions.excluded', ['path' => 'plugins/WorldEdit.jar'])));
 });

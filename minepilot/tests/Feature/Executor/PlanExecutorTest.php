@@ -4,6 +4,7 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use App\Models\Subuser;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use MinePilot\Enums\ChangeStatus;
@@ -17,6 +18,7 @@ use MinePilot\Models\ServerSettings;
 use MinePilot\Plans\Execution\ExecutionRequest;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Tests\Feature\Executor\ExecutorFixture as Fx;
+use MinePilot\Tests\Feature\Plans\PlansFixture;
 
 const EXECUTOR_OLD_MOTD = "motd=old\n";
 const EXECUTOR_NEW_MOTD = "motd=new\n";
@@ -185,4 +187,33 @@ test('test_job_uses_one_try_and_carries_every_id', function () {
         ->and($job->executionId)->toBe($fx->executionId)
         ->and($job->runId)->toBe($fx->request->runId)
         ->and($job->conversationId)->toBe($fx->request->conversationId);
+});
+
+test('test_an_exclusion_added_after_approval_blocks_the_step', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
+    $fx->store->update($fx->user->id, $fx->server->id, fn ($s) => $s->exclusions = ['server.properties']);
+
+    $fx->run();
+
+    expect($fx->gateway->writeLog)->toBe([])
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed);
+});
+
+test('test_removed_minepilot_access_stops_a_queued_plan', function () {
+    $user = User::factory()->create();
+    $fx = new Fx($user);
+    Subuser::query()->create([
+        'user_id' => $user->id,
+        'server_id' => $fx->server->id,
+        'permissions' => array_values(array_diff(PlansFixture::everything(), ['minepilot.use'])),
+    ]);
+    $fx->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
+
+    $fx->run();
+
+    expect($fx->gateway->writeLog)->toBe([])
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed)
+        ->and($fx->lastMessage())->toContain(__('minepilot::history.errors.permission_removed'));
 });

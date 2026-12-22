@@ -4,6 +4,7 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Enums\AiPermission;
@@ -234,6 +235,21 @@ test('test_propose_plan_tool_returns_pending_plan_and_errors_for_bad_plans', fun
         ->and($tool->jsonSchema()['additionalProperties'])->toBeFalse();
 });
 
+test('test_propose_plan_refuses_a_download_url_nobody_gave_without_any_request', function () {
+    Http::fake();
+    $f = F::make();
+    $context = new ToolContext($f->user, $f->server, $f->state(), 'main', AgentRole::Main);
+
+    foreach (['direct_url', 'DIRECT_URL'] as $source) {
+        $step = F::step('content_install', ['source' => $source, 'project_id' => 'https://evil.test/a.jar', 'version_id' => 'v']);
+        $result = app(ProposePlanTool::class)->run($context, F::proposal([$step]));
+
+        expect($result->isError)->toBeTrue()->and($result->pending)->toBeNull()
+            ->and($result->forAi)->toContain(__('minepilot::web.errors.url_not_trusted'));
+    }
+    Http::assertNothingSent();
+});
+
 test('test_reject_marks_plan_rejected_once', function () {
     $f = F::make();
     $plan = proposed($f);
@@ -249,4 +265,28 @@ test('test_cancel_open_plans_when_switching_to_ask', function () {
 
     expect(app(PlanService::class)->cancelOpenPlans($f->user, $f->server, $f->ref()))->toBe(1);
     expect(app(ConversationStore::class)->get($f->user->id, $f->server->id)->plans[$plan->id]->status)->toBe(PlanStatus::Cancelled);
+});
+
+test('test_the_reviewer_gets_no_diff_of_a_file_without_a_read_grant', function () {
+    $f = F::make();
+    $reviewer = new class implements PlanReviewer {
+        public ?Plan $seen = null;
+
+        public function review(Plan $plan, \App\Models\User $user): array
+        {
+            $this->seen = $plan;
+
+            return ['verdict' => 'ok', 'notes' => []];
+        }
+    };
+    app()->instance(PlanReviewer::class, $reviewer);
+
+    $plan = proposed($f);
+    expect($reviewer->seen->steps[0]->preview->diff)->toBe(__('minepilot::plans.reviewer.diff_withheld'))
+        ->and($plan->steps[0]->preview->diff)->toContain('-a: 1');
+
+    app(ConversationStore::class)->update($f->user->id, $f->server->id,
+        fn ($s) => $s->readGrants[] = new MinePilot\Conversation\ReadGrant(['plugins'], Carbon\CarbonImmutable::now()));
+    proposed($f);
+    expect($reviewer->seen->steps[0]->preview->diff)->toContain('-a: 1');
 });

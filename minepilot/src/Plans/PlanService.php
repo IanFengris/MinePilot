@@ -16,6 +16,7 @@ use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Plans\Contracts\PlanReviewer;
+use MinePilot\Plans\Contracts\StepPreview;
 use MinePilot\Plans\Exceptions\InvalidPlan;
 use MinePilot\Support\Clock;
 
@@ -58,10 +59,12 @@ final class PlanService
         foreach ($this->backups->insert($parsed->steps, $server, $parsed->title) as $step) {
             $steps[] = $this->checker->check($user, $server, $step);
         }
+        // Folder targets and install paths need the server, so this runs outside the lock (PlanExecutor checks again).
+        $this->checker->assertNotExcluded($steps, Exclusions::merge($known, $parsed->exclusions), $server);
 
         $plan = new Plan((string) Str::uuid(), $parsed->title, $steps, $parsed->exclusions,
             PlanStatus::AwaitingApproval, '', [], $user->id, $this->clock->now());
-        $plan = $plan->withHash($this->hasher->hash($plan))->withReviewerNotes($this->reviewNotes($plan, $user));
+        $plan = $plan->withHash($this->hasher->hash($plan))->withReviewerNotes($this->reviewNotes($this->forReviewer($plan, $user, $server, $ref), $user));
 
         $saved = $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $plan, $parsed): void {
             $this->assertCurrent($state, $ref);
@@ -175,6 +178,28 @@ final class PlanService
                 throw new InvalidPlan('restore_must_be_alone');
             }
         }
+    }
+
+    /**
+     * SECURITY: a file_write diff holds the old file content, so the AI reviewer only gets it for files the
+     * user granted read access to. The stored plan (the user's card) keeps the full diff.
+     */
+    private function forReviewer(Plan $plan, User $user, Server $server, ConversationRef $ref): Plan
+    {
+        $state = $this->store->get($user->id, $server->id);
+        if ($state !== null && ! $ref->matches($state)) {
+            $state = null;
+        }
+
+        return $plan->withSteps(array_map(static function (PlanStep $step) use ($state): PlanStep {
+            $preview = $step->preview;
+            if ($step->type !== StepType::FileWrite || $preview?->diff === null
+                || $state?->hasReadGrant((string) ($step->params['path'] ?? ''))) {
+                return $step;
+            }
+
+            return $step->withPreview(new StepPreview($preview->summary, __('minepilot::plans.reviewer.diff_withheld'), $preview->baseSha256));
+        }, $plan->steps));
     }
 
     /** @return list<string> */

@@ -32,6 +32,33 @@ final class Exclusions
     }
 
     /**
+     * Whether an exclusion lies (or, for globs, could lie) BELOW $path, so deleting or moving it would take
+     * excluded data along. $folder: false = only literal exclusions; true = also globs, assuming $path is a folder.
+     *
+     * @param  list<string>  $exclusions
+     */
+    public static function below(string $path, array $exclusions, bool $folder): bool
+    {
+        $segments = self::segments($path);
+        $own = implode('/', $segments);
+        foreach ($exclusions as $exclusion) {
+            $pattern = self::normalize($exclusion);
+            if ($pattern === '') {
+                continue;
+            }
+            if (! str_contains($pattern, '*') && ! str_contains($pattern, '?')) {
+                if ($own === '' || str_starts_with($pattern, $own.'/')) {
+                    return true;
+                }
+            } elseif ($folder && (! str_contains($pattern, '/') || self::globReachesInto($segments, explode('/', $pattern)))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Adds new exclusions to the stored ones: trimmed, de-duplicated, capped (oldest kept, extra ones dropped).
      *
      * @param  list<string>  $existing
@@ -74,6 +101,27 @@ final class Exclusions
         }
 
         return false;
+    }
+
+    /**
+     * @param  list<string>  $segments  folder
+     * @param  list<string>  $pattern  glob split at "/"
+     */
+    private static function globReachesInto(array $segments, array $pattern): bool
+    {
+        foreach ($segments as $i => $segment) {
+            if (! isset($pattern[$i])) {
+                return false;
+            }
+            if (str_contains($pattern[$i], '**')) {
+                return true;
+            }
+            if (preg_match(self::globToRegex($pattern[$i]), $segment) !== 1) {
+                return false;
+            }
+        }
+
+        return count($pattern) > count($segments);
     }
 
     /**

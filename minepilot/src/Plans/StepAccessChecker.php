@@ -38,6 +38,9 @@ final class StepAccessChecker
      */
     public function assert(User $user, Server $server, PlanStep $step, StepHandler $handler): void
     {
+        // SECURITY: losing access to MinePilot itself blocks an already approved plan too.
+        $this->access->assertCanUse($user, $server);
+
         foreach ($handler->paths($step) as $path) {
             $this->paths->assertAllowed($path);
         }

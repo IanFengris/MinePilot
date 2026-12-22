@@ -37,6 +37,8 @@ final class RedactionRules
         'properties' => self::FORMAT_PROPERTIES,
         'conf' => self::FORMAT_PROPERTIES,
         'cfg' => self::FORMAT_PROPERTIES,
+        'ini' => self::FORMAT_PROPERTIES,
+        'env' => self::FORMAT_PROPERTIES,
         'yml' => self::FORMAT_YAML,
         'yaml' => self::FORMAT_YAML,
         'toml' => self::FORMAT_TOML,
@@ -45,15 +47,16 @@ final class RedactionRules
 
     /**
      * One regex per format with the named groups "key", "sep" and "value" (and optionally "pre").
-     * The value group is replaced; everything else is kept as it was.
+     * The value group is replaced; everything else is kept as it was. "pre" also takes the "+"/"-" marker of
+     * a diff line.
      *
      * @var array<string, string>
      */
     private const LINE_PATTERNS = [
-        self::FORMAT_PROPERTIES => '/^(?<pre>[ \t]*)(?<key>[^\s#!=:][^=:\r\n]*?)(?<sep>[ \t]*[=:][ \t]*)(?<value>[^\r\n]+)/m',
-        self::FORMAT_YAML => '/^(?<pre>[ \t]*(?:-[ \t]+)?)(?<key>"[^"\r\n]+"|\'[^\'\r\n]+\'|[^\s#:\'"][^:\r\n]*?)(?<sep>[ \t]*:[ \t]+)(?<value>[^\r\n]+)/m',
-        self::FORMAT_TOML => '/^(?<pre>[ \t]*)(?<key>[A-Za-z0-9_.\-"\']+)(?<sep>[ \t]*=[ \t]*)(?<value>[^\r\n]+)/m',
-        self::FORMAT_JSON => '/"(?<key>[^"\\\\\r\n]+)"(?<sep>\s*:\s*)(?<value>"(?:[^"\\\\]|\\\\.)*"|-?[\w.+\-]+)/',
+        self::FORMAT_PROPERTIES => '/^(?<pre>[+\-]?+[ \t]*+)(?<key>[^\s#!=:][^=:\r\n]*?)(?<sep>[ \t]*[=:][ \t]*)(?<value>[^\r\n]+)/m',
+        self::FORMAT_YAML => '/^(?<pre>[+\-]?+[ \t]*(?:-[ \t]+)?)(?<key>"[^"\r\n]+"|\'[^\'\r\n]+\'|[^\s#:\'"][^:\r\n]*?)(?<sep>[ \t]*:[ \t]+)(?<value>[^\r\n]+)/m',
+        self::FORMAT_TOML => '/^(?<pre>[+\-]?+[ \t]*+)(?<key>[A-Za-z0-9_.\-"\']+)(?<sep>[ \t]*=[ \t]*)(?<value>[^\r\n]+)/m',
+        self::FORMAT_JSON => '/"(?<key>[^"\\\\\r\n]+)"(?<sep>\s*:\s*)(?<value>"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|-?[\w.+\-]+)/',
     ];
 
     /**
@@ -76,7 +79,12 @@ final class RedactionRules
     /** Format of a config file by its extension, or null when the file is not structured config. */
     public function formatFor(string $path): ?string
     {
-        return self::EXTENSIONS[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? null;
+        $name = $this->originalName($path);
+        if (str_starts_with($name, '.env.')) {
+            return self::FORMAT_PROPERTIES;
+        }
+
+        return self::EXTENSIONS[pathinfo($name, PATHINFO_EXTENSION)] ?? null;
     }
 
     public function linePattern(string $format): string
@@ -93,7 +101,27 @@ final class RedactionRules
     /** The whole file is a secret, so no part of it may be shown. */
     public function isFullySecretFile(string $path): bool
     {
-        return in_array(strtolower(basename($path)), self::FULLY_REDACTED_FILES, true);
+        return in_array($this->originalName($path), self::FULLY_REDACTED_FILES, true);
+    }
+
+    /** Lower-case file name without backup suffixes: "server.properties.bak" => "server.properties". */
+    private function originalName(string $path): string
+    {
+        $name = strtolower(basename($path));
+        do {
+            $before = $name;
+            // Keep the name on a regex error: an emptied name would skip redaction altogether.
+            $name = preg_replace('/(?:~|\.(?:bak|old|orig|backup|save|disabled)\d*+|[._\-]\d++)$/', '', $name) ?? $name;
+            // ".txt" is only a backup suffix when a known file name is left.
+            if (str_ends_with($name, '.txt')) {
+                $rest = $this->originalName(substr($name, 0, -4));
+                if (isset(self::EXTENSIONS[pathinfo($rest, PATHINFO_EXTENSION)]) || in_array($rest, self::FULLY_REDACTED_FILES, true)) {
+                    $name = $rest;
+                }
+            }
+        } while ($name !== $before);
+
+        return $name;
     }
 
     /** The placeholder for one key, e.g. «redacted:rcon.password». */

@@ -40,7 +40,7 @@ final class SecretRedactor
     public function redactText(string $text): string
     {
         foreach ($this->rules->freeTextPatterns() as $label => $pattern) {
-            $text = (string) preg_replace($pattern, $this->rules->placeholder($label), $text);
+            $text = preg_replace($pattern, $this->rules->placeholder($label), $text) ?? $this->failed();
         }
 
         return $text;
@@ -56,11 +56,17 @@ final class SecretRedactor
     {
         $quoted = $format === RedactionRules::FORMAT_JSON;
 
-        return (string) preg_replace_callback(
+        return preg_replace_callback(
             $this->rules->linePattern($format),
             fn (array $match): string => $this->redactMatch($match, $quoted),
             $content,
-        );
+        ) ?? $this->failed();
+    }
+
+    /** SECURITY: fail closed when the regex engine gives up. It is a placeholder, so it is never written back. */
+    private function failed(): string
+    {
+        return $this->rules->placeholder('redaction-failed');
     }
 
     /** @param array<string, string> $match named groups pre (optional), key, sep, value */

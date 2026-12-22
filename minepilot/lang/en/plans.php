@@ -21,7 +21,7 @@ return [
         'rejected' => 'Rejected',
     ],
     'tool' => [
-        'description' => 'Propose a plan of changes for the user to approve. Nothing runs until the user approves the exact plan. Use small steps, give the full new content for file steps and a short reason for each step.',
+        'description' => 'Propose a plan of changes for the user to approve. Nothing runs until the user approves the exact plan. Use small steps, give the full new content for file steps and a short reason for each step. A content_install from direct_url only takes a URL the user wrote or web_search returned, copied exactly.',
         'proposed' => 'Plan ":title" was shown to the user and is waiting for approval. Do not repeat it. Wait for the answer.',
         'reviewer_notes' => 'Reviewer notes: :notes',
         'rejected' => 'The plan was refused: :reason',
@@ -35,6 +35,7 @@ return [
         'concerns_without_notes' => 'The reviewer has concerns but gave no details.',
         'unavailable' => 'The automatic review was not available for this plan.',
         'unknown_verdict' => 'The reviewer gave an unreadable verdict.',
+        'diff_withheld' => '[diff withheld: the user has not allowed the AI to read this file]',
     ],
     'risk_note' => [
         'unverified_source' => 'This file comes from an unverified source.',
@@ -68,6 +69,7 @@ return [
         'path_exists' => 'The path ":path" already exists.',
         'path_is_folder' => 'The path ":path" is a folder, not a file.',
         'content_too_large' => 'The new content of ":path" is too large.',
+        'diff_too_large' => 'The change to ":path" is too big to show the user in full (limit :max bytes of diff). Make smaller changes, split into several smaller plans.',
         'content_has_placeholder' => 'The new content contains a redacted placeholder and cannot be written.',
         'rename_same_folder' => 'A rename must stay in the same folder.',
         'rename_same_name' => 'The old and the new name are the same.',
@@ -85,11 +87,13 @@ return [
         'content_manual' => 'This version must be downloaded manually.',
         'content_unsupported' => 'Plugins and mods cannot be installed on this kind of server.',
         'content_file_name' => 'The download has an unsafe file name.',
+        'content_file_type' => 'This file type cannot be installed here: PocketMine-MP takes .phar plugins, other servers take .jar files.',
         'content_exists' => 'A file with that name is already installed.',
         'content_hash_mismatch' => 'The downloaded file does not match the source checksum and was deleted.',
         'same_path_twice' => 'The path ":path" is used by more than one step. Merge them into one step.',
         'content_changed' => 'The download changed since the plan was proposed. Ask for a new plan.',
         'content_path' => 'Only a file directly inside plugins/ or mods/ can be removed.',
+        'contains_excluded' => '":path" holds (or may hold) something you excluded, so it cannot be deleted, moved or extracted into.',
     ],
     'steps' => [
         'file_write' => ['summary' => 'Edit :path (+:added / -:removed lines)'],
@@ -101,14 +105,17 @@ return [
         'power' => ['summary' => 'Power action: :action'],
         'backup_create' => ['summary' => 'Create backup ":name"'],
         'backup_restore' => ['summary' => 'Restore backup ":name" (replaces the server files)'],
-        'content_install' => ['summary' => 'Install :file from :source into :folder'],
+        'content_install' => [
+            'summary' => 'Install :file from :source into :folder',
+            'project' => 'Project: :project',
+            'url' => 'Download URL: :url',
+        ],
         'content_remove' => ['summary' => 'Remove :path'],
     ],
     'warnings' => [
         'prefix' => 'Warning: :warning',
     ],
     'diff' => [
-        'truncated' => '… diff truncated',
         'root' => 'the server folder',
     ],
 ];

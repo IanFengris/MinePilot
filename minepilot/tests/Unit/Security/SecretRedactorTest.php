@@ -98,3 +98,39 @@ test('test_contains_placeholder_detects_redacted_values', function () {
     expect(redactor()->containsPlaceholder('a=«redacted:password»'))->toBeTrue()
         ->and(redactor()->containsPlaceholder('a=b'))->toBeFalse();
 });
+
+test('test_redacts_secrets_on_diff_lines_of_every_format', function (string $path, string $line) {
+    foreach (['+', '-', ' '] as $marker) {
+        foreach (['', '  '] as $indent) {
+            expect(redactor()->redactFile($path, $marker.$indent.$line))->toContain('«redacted:')->not->toContain('hunter2');
+        }
+    }
+})->with([
+    ['a.properties', 'rcon.password=hunter2'],
+    ['a.yml', 'password: hunter2'],
+    ['a.yml', '- token: hunter2'],
+    ['a.toml', 'secret = "hunter2"'],
+    ['a.json', '"token": "hunter2"'],
+]);
+
+test('test_backup_copies_and_env_files_are_redacted_like_the_original', function (string $path) {
+    expect(redactor()->redactFile($path, "password=hunter2\n"))->not->toContain('hunter2');
+})->with([
+    '.env', '.env.local', 'config.ini', 'server.properties.bak', 'server.properties~', 'server.properties.old.2',
+    'server.properties.2024-01-01', 'server.properties.txt', 'server.properties.bak.txt', 'server.properties.disabled', 'forwarding.secret.bak',
+]);
+
+test('test_a_regex_failure_hides_the_text_instead_of_emptying_it', function () {
+    $limit = (string) ini_get('pcre.backtrack_limit');
+    $jit = (string) ini_get('pcre.jit');
+    ini_set('pcre.jit', '0');
+    ini_set('pcre.backtrack_limit', '1');
+    try {
+        $out = redactor()->redactFile('a.properties', str_repeat('k', 200)."=v\n");
+    } finally {
+        ini_set('pcre.backtrack_limit', $limit);
+        ini_set('pcre.jit', $jit);
+    }
+
+    expect($out)->toBe('«redacted:redaction-failed»');
+});

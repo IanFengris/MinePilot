@@ -17,6 +17,7 @@ use MinePilot\Plans\Contracts\StepPreview;
 use MinePilot\Plans\Exceptions\InvalidPlan;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Plans\StepParams;
+use MinePilot\Security\CommandNames;
 use MinePilot\Server\Contracts\ServerGateway;
 
 /**
@@ -46,14 +47,12 @@ final class ConsoleCommandHandler implements StepHandler
     /** @return list<AiPermission> */
     public function requiredPermissions(PlanStep $step): array
     {
-        $words = preg_split('/\s+/', trim(StepParams::of($step)->string('command'))) ?: [''];
-        // "minecraft:op" is the same command as "op".
-        $name = strtolower((string) preg_replace('/^[a-z0-9_.-]+:/i', '', $words[0]));
+        $names = CommandNames::of(StepParams::of($step)->string('command'));
 
         // SECURITY: player management needs its own permission on top of console access.
-        return in_array($name, self::PLAYER_COMMANDS, true)
-            ? [AiPermission::ConsoleCommand, AiPermission::PlayerManage]
-            : [AiPermission::ConsoleCommand];
+        return array_intersect($names, self::PLAYER_COMMANDS) === []
+            ? [AiPermission::ConsoleCommand]
+            : [AiPermission::ConsoleCommand, AiPermission::PlayerManage];
     }
 
     /** @return list<string> */

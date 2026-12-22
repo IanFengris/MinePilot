@@ -11,8 +11,10 @@ use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\Facades\Cache;
+use MinePilot\Access\AccessGuard;
 use MinePilot\Backups\RetentionService;
 use MinePilot\Backups\RollbackService;
+use MinePilot\Conversation\ConversationStore;
 use MinePilot\Enums\ActivityStatus;
 use MinePilot\Exceptions\AccessDenied;
 use MinePilot\Exceptions\MinePilotException;
@@ -41,6 +43,9 @@ final class PlanExecutor
         private readonly RetentionService $settings,
         private readonly Clock $clock,
         private readonly LogManager $log,
+        private readonly AccessGuard $access,
+        private readonly PlanStepChecker $checker,
+        private readonly ConversationStore $store,
     ) {
     }
 
@@ -113,6 +118,13 @@ final class PlanExecutor
         $done = 0;
         $total = count($plan->steps);
 
+        // SECURITY: the user may have lost access to MinePilot while the plan was queued.
+        try {
+            $this->access->assertCanUse($user, $server);
+        } catch (MinePilotException $e) {
+            return ExecutionResult::failed(0, $total, null, $this->reason($e));
+        }
+
         foreach ($plan->steps as $step) {
             if (! $this->claim->isActive($request)) {
                 return ExecutionResult::cancelled($done, $total);
@@ -120,6 +132,9 @@ final class PlanExecutor
 
             $started = $this->clock->now();
             try {
+                // Exclusions are read fresh: the user may have added one after approving.
+                $exclusions = $this->store->get($user->id, $server->id)?->exclusions ?? [];
+                $this->checker->assertNotExcluded([$step], $exclusions, $server);
                 $result = $this->runner->run($request, $step, $user, $server);
             } catch (Throwable $e) {
                 $this->reporter->step($request, $step, ActivityStatus::Failed, $started);

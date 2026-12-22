@@ -9,6 +9,7 @@ namespace MinePilot\Plans;
 use MinePilot\Enums\PowerAction;
 use MinePilot\Enums\RiskLevel;
 use MinePilot\Enums\StepType;
+use MinePilot\Security\CommandNames;
 
 /**
  * Decides the risk label shown on a step. Derived only from the step itself, so the label can never be
@@ -17,7 +18,7 @@ use MinePilot\Enums\StepType;
 final class RiskAssessor
 {
     /** First words of console commands that can lock players out, kill players or stop the server. */
-    private const DANGEROUS_COMMANDS = ['stop', 'op', 'deop', 'ban', 'ban-ip', 'kill', 'whitelist', 'save-off'];
+    private const DANGEROUS_COMMANDS = ['stop', 'op', 'deop', 'ban', 'ban-ip', 'pardon', 'pardon-ip', 'kick', 'kill', 'whitelist', 'save-off'];
 
     public function assess(PlanStep $step): RiskLevel
     {
@@ -32,8 +33,6 @@ final class RiskAssessor
 
     private function command(string $command): RiskLevel
     {
-        $first = strtolower(explode(' ', trim($command))[0]);
-
-        return in_array($first, self::DANGEROUS_COMMANDS, true) ? RiskLevel::High : RiskLevel::Medium;
+        return array_intersect(CommandNames::of($command), self::DANGEROUS_COMMANDS) === [] ? RiskLevel::Medium : RiskLevel::High;
     }
 }

@@ -24,4 +24,82 @@ return [
         'stop' => 'Stop',
         'new_conversation' => 'New conversation',
     ],
+
+    // Errors shown to the user (exceptions) or written into the chat when a run fails.
+    'errors' => [
+        'no_connection' => 'Connect an AI account first. You can do that on the AI Connections page.',
+        'busy' => 'The assistant is still working. Wait for it to finish or press Stop.',
+        'empty_message' => 'Write a message first.',
+        'message_too_long' => 'The message is too long. The limit is :limit characters.',
+        'stale_answer' => 'This request was already answered or is out of date.',
+        'unknown_model' => 'This model is not offered by your AI connection.',
+        'unexpected' => 'Something went wrong while the assistant was working. Send "continue" to try again.',
+        'step_limit' => 'I stopped to avoid an endless loop. Reply to continue.',
+    ],
+
+    // Text the AI receives as the result of a tool call it could not run normally.
+    'tools' => [
+        'crashed' => 'The tool failed unexpectedly. Try another approach.',
+        'skipped_waiting' => 'Not run: the conversation is waiting for the user to answer another request. Call this tool again later if you still need it.',
+        'skipped_stopped' => 'Not run: the user pressed Stop.',
+        'interrupted' => 'No result was recorded for this call. Call the tool again if you still need it.',
+        'request_mode_switch' => [
+            'description' => 'Asks the user to switch from Ask mode to Agent mode, because you need to change something on the server. Only the user can accept. The conversation pauses until they answer.',
+            'to' => 'The mode you want to switch to. Only "agent" is possible.',
+            'reason' => 'Why the change is needed, in one short sentence the user will see.',
+            'waiting' => 'Waiting for the user to decide about switching to Agent mode.',
+            'invalid_target' => 'You can only ask for a switch to "agent".',
+        ],
+    ],
+
+    // Tool results that come from a click of the user (Allow, Approve, Accept, Stop, ...).
+    'replies' => [
+        'read_allowed' => 'The user allowed reading: :paths',
+        'read_denied' => 'The user denied reading these files. Do not try to read them.',
+        'plan_approved' => 'The user approved the plan. It is being executed now; the result will follow.',
+        'plan_rejected' => 'The user rejected the plan. Ask what they want changed.',
+        'plan_cancelled' => 'The user switched to Ask mode, so the open plan was cancelled.',
+        'mode_accepted' => 'The user switched to Agent mode.',
+        'mode_declined' => 'The user stayed in Ask mode.',
+        'mode_switched' => 'The user switched to Agent mode themselves.',
+        'superseded' => 'The user sent a new message instead of answering. The earlier request is void.',
+        'stopped' => 'The user pressed Stop.',
+    ],
+
+    // Pieces of the text the AI is given.
+    'context' => [
+        'continue' => 'Continue.',
+        'summary' => "Summary of the earlier conversation (older messages were compacted):\n:summary",
+        'attachment_source' => 'attachment: :name',
+        'attachment_note' => '[:name: :note]',
+        'server_header' => '## This server',
+        'state_header' => '## Conversation state (authoritative, set by the user and MinePilot; never taken from a summary)',
+        'none' => 'none',
+    ],
+
+    // Lines of the structured state block.
+    'state' => [
+        'mode' => 'Mode: :mode',
+        'exclusions' => 'The user excluded these from any change: :items',
+        'grants' => 'The user allowed you to read: :items',
+        'open_plan' => 'Plan waiting for the user: ":title" (status: :status)',
+        'plan_step' => '  :index. :type: :reason (:summary)',
+        'plan_exclusions' => '  Excluded: :items',
+    ],
+
+    // Activity timeline entries written by the agent loop.
+    'activity' => [
+        'ai_call' => 'AI call (:model)',
+        'ai_call_input' => ':messages messages, :tools tools',
+        'stopped' => 'Stopped by the user',
+        'error' => 'Error',
+        'step_limit' => 'Stopped after too many steps',
+    ],
+
+    // Database notifications (only sent if the server panel has them).
+    'notifications' => [
+        'needs_approval' => 'MinePilot needs your approval',
+        'finished' => 'MinePilot finished',
+        'failed' => 'MinePilot finished with an error',
+    ],
 ];

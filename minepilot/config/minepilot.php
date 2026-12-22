@@ -249,4 +249,35 @@ return [
     // content_install: versions requested from the source when looking up the approved version
     // (Modrinth allows at most 100). Larger than the list the AI saw, so older versions resolve too.
     'content_resolve_limit' => 100,
+
+    // ---- MC-12 chat runtime ----
+
+    // Seconds one agent step job (one AI round trip plus its read tools) may run. Must be longer than
+    // ai_timeout_seconds so a slow provider answer is not cut off by the queue.
+    'agent_step_timeout_seconds' => 300,
+
+    // Longest chat message a user may send, in characters.
+    'chat_message_max_chars' => 20000,
+
+    // Most paths / exclusions listed in the structured state block of the system prompt.
+    'chat_state_block_max_items' => 50,
+
+    // Longest reason / summary text of one plan step in the plan digest the AI sees, in characters.
+    'chat_plan_digest_chars' => 300,
+
+    // Database notification when a run needs approval or ends with an error (only if the server panel has
+    // database notifications). A finished turn only notifies if it took at least this many seconds.
+    'chat_notifications' => true,
+    'chat_notify_after_seconds' => 20,
+
+    // Reviewer agent (MC-15).
+    'reviewer_input_max_chars' => 20000,
+    'reviewer_max_output_tokens' => 800,
+
+    // Subagents (MC-13).
+    'subagent_max_per_call' => 8,
+    'subagent_max_steps' => 30,
+    'subagent_job_timeout_seconds' => 900,
+    'subagent_text_max_chars' => 4000,
+    'subagent_report_max_chars' => 20000,
 ];

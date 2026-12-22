@@ -1,0 +1,90 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+namespace MinePilot\Conversation;
+
+use MinePilot\Ai\Dto\ModelInfo;
+use MinePilot\Enums\ActivityType;
+use MinePilot\Enums\MessageRole;
+use MinePilot\Plans\Plan;
+
+/**
+ * Cheap token arithmetic for the context meter and the compaction decision (plan 8.8).
+ * Estimates are deliberately rough (characters / 4); a real provider count wins when it is known.
+ */
+final class TokenCounter
+{
+    /** Average characters per token used for estimates. */
+    private const CHARS_PER_TOKEN = 4;
+
+    public function estimate(string $text): int
+    {
+        return (int) ceil(strlen($text) / self::CHARS_PER_TOKEN);
+    }
+
+    /** Tokens the next request will need: current prompt size plus the room kept for the answer. */
+    public function used(ConversationState $state): int
+    {
+        return ($this->lastProviderInput($state) ?? $this->estimateState($state)) + $this->responseReserve();
+    }
+
+    /** Share of the model's context window that is in use (0.0 .. 1.0+). */
+    public function ratio(ConversationState $state, ModelInfo $model): float
+    {
+        return $model->contextWindow > 0 ? $this->used($state) / $model->contextWindow : 1.0;
+    }
+
+    /** True when the conversation should be compacted before the next model call. */
+    public function needsCompaction(ConversationState $state, ModelInfo $model): bool
+    {
+        return $this->ratio($state, $model) >= (float) config('minepilot.compaction_threshold');
+    }
+
+    /** Estimate of summary, unsummarised messages and the structured state that is re-injected every turn. */
+    public function estimateState(ConversationState $state): int
+    {
+        $text = (string) $state->summary;
+        foreach (array_slice($state->messages, $state->summarizedUntil) as $message) {
+            $text .= $message->text.json_encode($message->toolCalls);
+        }
+
+        $structured = [
+            $state->exclusions,
+            array_map(static fn ($grant): array => $grant->toArray(), $state->readGrants),
+            array_map(static fn (Plan $plan): array => $plan->toArray(), $state->plans),
+            $state->mode->value,
+        ];
+
+        return $this->estimate($text.json_encode($structured));
+    }
+
+    /**
+     * Input tokens of the newest main-agent answer, but only while that number still describes the prompt:
+     * after a compaction the older figure is too high, so it is ignored until a newer answer arrives.
+     */
+    private function lastProviderInput(ConversationState $state): ?int
+    {
+        $compactedAt = null;
+        foreach ($state->activity as $event) {
+            if ($event->type === ActivityType::Compaction && ($compactedAt === null || $event->startedAt > $compactedAt)) {
+                $compactedAt = $event->startedAt;
+            }
+        }
+
+        foreach (array_reverse($state->messages) as $message) {
+            if ($message->role === MessageRole::Assistant && $message->agentId === 'main' && $message->usage !== null) {
+                return $compactedAt !== null && $message->createdAt <= $compactedAt ? null : $message->usage->inputTokens;
+            }
+        }
+
+        return null;
+    }
+
+    private function responseReserve(): int
+    {
+        return (int) config('minepilot.response_reserve_tokens');
+    }
+}

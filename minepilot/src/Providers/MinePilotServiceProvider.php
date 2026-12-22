@@ -18,7 +18,20 @@ use MinePilot\Detection\Contracts\EggMappingStore;
 use MinePilot\Detection\EggMappingRegistrar;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Jobs\Contracts\ResumesAgent;
-use MinePilot\Jobs\NullResumesAgent;
+use MinePilot\Jobs\AgentResumer;
+use MinePilot\Agents\ReviewerAgent;
+use MinePilot\Agents\StoreActivitySink;
+use MinePilot\Agents\OrchestratorSubagentStepper;
+use MinePilot\Agents\Contracts\SubagentStepper;
+use MinePilot\Agents\Review\Contracts\ReviewerAi;
+use MinePilot\Agents\Review\ProviderReviewerAi;
+use MinePilot\Conversation\Compaction\ConnectionSummaryModel;
+use MinePilot\Conversation\Compaction\SummaryModel;
+use MinePilot\Listeners\PurgeConversationsOnLogout;
+use MinePilot\Plans\Contracts\PlanReviewer;
+use MinePilot\Tools\Contracts\ActivitySink;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Facades\Event;
 use MinePilot\Jobs\PruneBackupsJob;
 use MinePilot\Livewire\StatusPill;
 use MinePilot\Server\Contracts\ServerGateway;
@@ -46,8 +59,12 @@ final class MinePilotServiceProvider extends ServiceProvider
         $this->app->bind(OAuthConnector::class, ChatGptPlanConnector::class);
         $this->app->bind(UrlValidator::class, ResolvingUrlValidator::class);
         $this->app->bind(EggMappingStore::class, EggMappingRegistrar::class);
-        // Replaced by the real agent resumer in MC-12.
-        $this->app->bind(ResumesAgent::class, NullResumesAgent::class);
+        $this->app->bind(ResumesAgent::class, AgentResumer::class);
+        $this->app->bind(ActivitySink::class, StoreActivitySink::class);
+        $this->app->bind(PlanReviewer::class, ReviewerAgent::class);
+        $this->app->bind(ReviewerAi::class, ProviderReviewerAi::class);
+        $this->app->bind(SummaryModel::class, ConnectionSummaryModel::class);
+        $this->app->bind(SubagentStepper::class, OrchestratorSubagentStepper::class);
 
         // Signature (Panel 1.0.0): registerCustomPermissions(string $name, array $permissions,
         // ?string $translationPrefix, null|string|BackedEnum $icon, ?bool $hidden).
@@ -64,6 +81,7 @@ final class MinePilotServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Livewire::component('minepilot-status-pill', StatusPill::class);
+        Event::listen(Logout::class, PurgeConversationsOnLogout::class);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->job(new PruneBackupsJob(), config('minepilot.queue'))->daily();

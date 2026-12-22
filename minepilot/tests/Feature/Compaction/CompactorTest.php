@@ -1,0 +1,153 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+use MinePilot\Conversation\Compactor;
+use MinePilot\Conversation\Compaction\TranscriptBuilder;
+use MinePilot\Conversation\ConversationState;
+use MinePilot\Conversation\ConversationStore;
+use MinePilot\Conversation\ReadGrant;
+use MinePilot\Conversation\StoredMessage;
+use MinePilot\Enums\ActivityType;
+use MinePilot\Enums\ChatMode;
+use MinePilot\Enums\MessageRole;
+use MinePilot\Exceptions\ProviderError;
+use MinePilot\Jobs\CompactConversationJob;
+use MinePilot\Security\RedactionRules;
+use MinePilot\Security\SecretRedactor;
+use MinePilot\Support\Clock;
+use MinePilot\Support\PromptLibrary;
+use MinePilot\Tests\Fakes\FakeProviderAdapter;
+use MinePilot\Tests\Feature\Compaction\FakeSummaryModel;
+
+const COMPACT_USER = 5;
+const COMPACT_SERVER = 9;
+
+/** Seeds a conversation with $count messages, an Agent mode, an exclusion and a read grant. */
+function seedConversation(ConversationStore $store, int $count, string $firstText = 'hello'): ConversationState
+{
+    return $store->update(COMPACT_USER, COMPACT_SERVER, function (ConversationState $s) use ($count, $firstText): void {
+        $s->mode = ChatMode::Agent;
+        $s->exclusions = ['/world'];
+        $s->readGrants = [new ReadGrant(['/plugins'], CarbonImmutable::parse('2026-01-01T00:00:00Z'))];
+        for ($i = 0; $i < $count; $i++) {
+            $s->messages[] = new StoredMessage(
+                'm'.$i, $i % 2 === 0 ? MessageRole::User : MessageRole::Assistant,
+                $i === 0 ? $firstText : 'message '.$i, CarbonImmutable::parse('2026-01-01T00:00:00Z'),
+            );
+        }
+    });
+}
+
+beforeEach(function () {
+    config(['cache.default' => 'array']);
+    Cache::flush();
+    $this->store = new ConversationStore(new Clock());
+    $this->adapter = new FakeProviderAdapter();
+    $redactor = new SecretRedactor(new RedactionRules());
+    $this->compactor = new Compactor(
+        $this->store, new FakeSummaryModel($this->adapter), new TranscriptBuilder($redactor),
+        $redactor, new PromptLibrary(), new Clock(),
+    );
+});
+
+test('test_compaction_summarises_old_messages_and_keeps_structured_state', function () {
+    $state = seedConversation($this->store, 10);
+    $this->adapter->queueText('The user greeted the assistant.');
+
+    $ok = $this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId);
+
+    $after = $this->store->get(COMPACT_USER, COMPACT_SERVER);
+    expect($ok)->toBeTrue()
+        ->and($after->summary)->toBe('The user greeted the assistant.')
+        ->and($after->summarizedUntil)->toBe(4)
+        ->and($after->mode)->toBe(ChatMode::Agent)
+        ->and($after->exclusions)->toBe(['/world'])
+        ->and($after->hasReadGrant('/plugins/a.yml'))->toBeTrue()
+        ->and($after->plans)->toBe([])
+        ->and(count($after->messages))->toBe(10)
+        ->and($after->activity[0]->type)->toBe(ActivityType::Compaction);
+});
+
+test('test_second_compaction_only_sends_new_messages_plus_old_summary', function () {
+    $state = seedConversation($this->store, 10);
+    $this->adapter->queueText('first summary')->queueText('second summary');
+    $this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId);
+    $this->store->update(COMPACT_USER, COMPACT_SERVER, function (ConversationState $s): void {
+        for ($i = 10; $i < 14; $i++) {
+            $s->messages[] = new StoredMessage('m'.$i, MessageRole::User, 'later '.$i, CarbonImmutable::now());
+        }
+    });
+
+    expect($this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId))->toBeTrue();
+
+    $sent = $this->adapter->requests[1]->messages[0]->text;
+    expect($sent)->toContain('first summary')->and($sent)->toContain('message 4')->and($sent)->not->toContain('message 3')
+        ->and($this->store->get(COMPACT_USER, COMPACT_SERVER)->summarizedUntil)->toBe(8);
+});
+
+test('test_too_few_messages_do_nothing', function () {
+    $state = seedConversation($this->store, 6);
+
+    expect($this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId))->toBeFalse()
+        ->and($this->adapter->requests)->toBe([]);
+});
+
+test('test_stale_run_aborts_without_calling_the_provider', function () {
+    $state = seedConversation($this->store, 10);
+
+    expect($this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, 'old-run'))->toBeFalse()
+        ->and($this->compactor->compact(COMPACT_USER, COMPACT_SERVER, 'other-conversation', $state->runId))->toBeFalse()
+        ->and($this->adapter->requests)->toBe([])
+        ->and($this->store->get(COMPACT_USER, COMPACT_SERVER)->summary)->toBeNull();
+});
+
+test('test_run_that_changes_during_the_summary_call_is_not_overwritten', function () {
+    $state = seedConversation($this->store, 10);
+    $this->adapter->queueText('late summary');
+    $this->store->update(COMPACT_USER, COMPACT_SERVER, fn (ConversationState $s) => $s->runId = 'new-run');
+
+    expect($this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId))->toBeFalse()
+        ->and($this->store->get(COMPACT_USER, COMPACT_SERVER)->summary)->toBeNull();
+});
+
+test('test_provider_error_leaves_state_unchanged', function () {
+    $state = seedConversation($this->store, 10);
+    $this->adapter->queue(new ProviderError(ProviderError::KIND_UNAVAILABLE));
+    $before = $this->store->get(COMPACT_USER, COMPACT_SERVER);
+
+    expect($this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId))->toBeFalse();
+
+    $after = $this->store->get(COMPACT_USER, COMPACT_SERVER);
+    expect($after->toArray())->toBe($before->toArray());
+});
+
+test('test_secrets_are_redacted_before_sending_and_in_the_summary', function () {
+    $secret = 'sk-'.str_repeat('a', 30);
+    $state = seedConversation($this->store, 10, 'my key is '.$secret);
+    $this->adapter->queueText('The user shared '.$secret);
+
+    $this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId);
+
+    expect($this->adapter->requests[0]->messages[0]->text)->not->toContain($secret)
+        ->and($this->store->get(COMPACT_USER, COMPACT_SERVER)->summary)->not->toContain($secret);
+});
+
+test('test_manual_compact_job_compacts_and_keeps_run_status', function () {
+    $state = seedConversation($this->store, 10);
+    $this->adapter->queueText('manual summary');
+    app()->instance(Compactor::class, $this->compactor);
+
+    $job = new CompactConversationJob(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId);
+    $job->handle(app(Compactor::class));
+
+    $after = $this->store->get(COMPACT_USER, COMPACT_SERVER);
+    expect($after->summary)->toBe('manual summary')
+        ->and($after->runStatus)->toBe($state->runStatus)
+        ->and($job->tries)->toBe(1)
+        ->and($job->queue)->toBe(config('minepilot.queue'));
+});

@@ -11,6 +11,11 @@ use MinePilot\Ai\Dto\ToolDefinition;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\ChatMode;
 use MinePilot\Tools\Content\GetContentVersionsTool;
+use MinePilot\Tools\Flow\ProposePlanTool;
+use MinePilot\Tools\Flow\RequestModeSwitchTool;
+use MinePilot\Tools\Flow\SpawnSubagentsTool;
+use MinePilot\Tools\Web\FetchPageTool;
+use MinePilot\Tools\Web\WebSearchTool;
 use MinePilot\Tools\Content\SearchContentTool;
 use MinePilot\Tools\Contracts\Tool;
 use MinePilot\Tools\Server\GetServerSummaryTool;
@@ -38,21 +43,11 @@ final class ToolRegistry
         ListInstalledContentTool::class,
         SearchContentTool::class,
         GetContentVersionsTool::class,
-    ];
-
-    /**
-     * Tools owned by other tickets (web research MC-22, plans MC-08, flow MC-12, subagents MC-13). They are
-     * added only when their class exists, so this ticket works before they are merged. Their owners move
-     * the class into TOOLS when they finish.
-     *
-     * @var list<string>
-     */
-    public const OPTIONAL_TOOLS = [
-        'MinePilot\\Tools\\Web\\WebSearchTool',
-        'MinePilot\\Tools\\Web\\FetchPageTool',
-        'MinePilot\\Tools\\Flow\\ProposePlanTool',
-        'MinePilot\\Tools\\Flow\\RequestModeSwitchTool',
-        'MinePilot\\Tools\\Flow\\SpawnSubagentsTool',
+        WebSearchTool::class,
+        FetchPageTool::class,
+        ProposePlanTool::class,
+        RequestModeSwitchTool::class,
+        SpawnSubagentsTool::class,
     ];
 
     /** @var array<string, Tool>|null tools by name, built on first use */
@@ -98,7 +93,7 @@ final class ToolRegistry
     {
         if ($this->tools === null) {
             $this->tools = [];
-            foreach ($this->classes ?? [...self::TOOLS, ...array_filter(self::OPTIONAL_TOOLS, class_exists(...))] as $class) {
+            foreach ($this->classes ?? self::TOOLS as $class) {
                 $tool = $this->container->make($class);
                 $this->tools[$tool->name()] = $tool;
             }

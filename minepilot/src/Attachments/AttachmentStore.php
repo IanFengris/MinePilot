@@ -1,0 +1,107 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+namespace MinePilot\Attachments;
+
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use MinePilot\Attachments\Dto\Attachment;
+use MinePilot\Attachments\Dto\StoredAttachment;
+
+/**
+ * Keeps attachments on the "local" disk under minepilot/attachments/{userId}/{serverId}/{uuid}, with a
+ * "{uuid}.json" metadata file next to each. The user id is part of the path, so another user's id never resolves.
+ */
+final class AttachmentStore
+{
+    private const DISK = 'local';
+    private const ROOT = 'minepilot/attachments';
+    private const META_SUFFIX = '.json';
+
+    public function put(
+        int $userId,
+        int $serverId,
+        AttachmentKind $kind,
+        string $name,
+        string $mime,
+        string $contents,
+        ?string $sourcePath = null,
+    ): Attachment {
+        $id = (string) Str::uuid();
+        $path = $this->directory($userId, $serverId).'/'.$id;
+        $attachment = new Attachment($id, $name, $kind, strlen($contents), $mime);
+
+        $this->disk()->put($path, $contents);
+        $this->disk()->put($path.self::META_SUFFIX, (string) json_encode([...$attachment->toArray(), 'source_path' => $sourcePath]));
+
+        return $attachment;
+    }
+
+    /** Null for unknown ids, ids of other users or servers and anything that is not a UUID (no path tricks). */
+    public function find(int $userId, int $serverId, string $id): ?StoredAttachment
+    {
+        if (! Str::isUuid($id)) {
+            return null;
+        }
+
+        $path = $this->directory($userId, $serverId).'/'.$id;
+        if (! $this->disk()->exists($path.self::META_SUFFIX) || ! $this->disk()->exists($path)) {
+            return null;
+        }
+
+        /** @var array<string, mixed>|null $meta */
+        $meta = json_decode((string) $this->disk()->get($path.self::META_SUFFIX), true);
+        if (! is_array($meta)) {
+            return null;
+        }
+
+        $attachment = new Attachment(
+            $id,
+            (string) $meta['name'],
+            AttachmentKind::from((string) $meta['kind']),
+            (int) $meta['size'],
+            (string) $meta['mime'],
+        );
+
+        return new StoredAttachment($attachment, $path, isset($meta['source_path']) ? (string) $meta['source_path'] : null);
+    }
+
+    public function contents(StoredAttachment $stored): string
+    {
+        return (string) $this->disk()->get($stored->relativePath);
+    }
+
+    /** Real file path, for ZipArchive. */
+    public function absolutePath(StoredAttachment $stored): string
+    {
+        return $this->disk()->path($stored->relativePath);
+    }
+
+    public function count(int $userId, int $serverId): int
+    {
+        $metaFiles = array_filter(
+            $this->disk()->files($this->directory($userId, $serverId)),
+            static fn (string $file): bool => str_ends_with($file, self::META_SUFFIX),
+        );
+
+        return count($metaFiles);
+    }
+
+    public function deleteAll(int $userId, int $serverId): void
+    {
+        $this->disk()->deleteDirectory($this->directory($userId, $serverId));
+    }
+
+    private function directory(int $userId, int $serverId): string
+    {
+        return self::ROOT.'/'.$userId.'/'.$serverId;
+    }
+
+    private function disk(): \Illuminate\Contracts\Filesystem\Filesystem
+    {
+        return Storage::disk(self::DISK);
+    }
+}

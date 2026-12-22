@@ -57,7 +57,7 @@ final class PlanService
 
         $plan = new Plan((string) Str::uuid(), $parsed->title, $steps, $parsed->exclusions,
             PlanStatus::AwaitingApproval, '', [], $user->id, $this->clock->now());
-        $plan = $plan->withHash($this->hasher->hash($plan))->withReviewerNotes($this->reviewNotes($plan));
+        $plan = $plan->withHash($this->hasher->hash($plan))->withReviewerNotes($this->reviewNotes($plan, $user));
 
         $this->store->update($user->id, $server->id, function (ConversationState $state) use ($ref, $plan): void {
             $this->assertCurrent($state, $ref);
@@ -131,14 +131,14 @@ final class PlanService
     }
 
     /** @return list<string> */
-    private function reviewNotes(Plan $plan): array
+    private function reviewNotes(Plan $plan, User $user): array
     {
         if ($this->reviewer === null) {
             return [];
         }
 
         try {
-            $result = $this->reviewer->review($plan);
+            $result = $this->reviewer->review($plan, $user);
         } catch (MinePilotException) {
             return [__('minepilot::plans.reviewer.unavailable')];
         }

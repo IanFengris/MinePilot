@@ -206,7 +206,7 @@ test('test_ask_mode_cannot_create_a_plan', function () {
 test('test_reviewer_notes_are_stored_on_the_plan', function () {
     $f = F::make();
     app()->instance(PlanReviewer::class, new class implements PlanReviewer {
-        public function review(Plan $plan): array
+        public function review(Plan $plan, \App\Models\User $user): array
         {
             return ['verdict' => 'concerns', 'notes' => []];
         }

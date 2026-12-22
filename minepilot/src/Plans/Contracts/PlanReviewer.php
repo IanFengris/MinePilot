@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Plans\Contracts;
 
+use App\Models\User;
 use MinePilot\Plans\Plan;
 
 /**
@@ -17,6 +18,9 @@ interface PlanReviewer
     public const VERDICT_OK = 'ok';
     public const VERDICT_CONCERNS = 'concerns';
 
-    /** @return array{verdict: string, notes: list<string>} verdict is "ok" or "concerns" */
-    public function review(Plan $plan): array;
+    /**
+     * @param  User  $user who asked; their default AI connection is used for the review
+     * @return array{verdict: string, notes: list<string>} verdict is "ok" or "concerns"
+     */
+    public function review(Plan $plan, User $user): array;
 }

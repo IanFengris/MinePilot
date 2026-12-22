@@ -18,23 +18,23 @@ use MinePilot\Plans\Execution\ExecutionRequest;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Tests\Feature\Executor\ExecutorFixture as Fx;
 
-const OLD = "motd=old\n";
-const NEW = "motd=new\n";
+const EXECUTOR_OLD_MOTD = "motd=old\n";
+const EXECUTOR_NEW_MOTD = "motd=new\n";
 
 test('test_applies_a_file_write_with_snapshot_record_and_summary', function () {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $fx->gateway->put('server.properties', OLD);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
 
     $fx->run();
 
     $record = ChangeRecord::query()->firstOrFail();
     $snapshot = FileSnapshot::query()->firstOrFail();
-    expect($fx->gateway->files['server.properties'])->toBe(NEW)
+    expect($fx->gateway->files['server.properties'])->toBe(EXECUTOR_NEW_MOTD)
         ->and($record->status)->toBe(ChangeStatus::Applied)
-        ->and($record->after_sha256)->toBe(hash('sha256', NEW))
+        ->and($record->after_sha256)->toBe(hash('sha256', EXECUTOR_NEW_MOTD))
         ->and($record->execution_id)->toBe($fx->executionId)
-        ->and($snapshot->sha256)->toBe(hash('sha256', OLD))
-        ->and(Storage::disk('local')->get($snapshot->disk_path))->toBe(OLD)
+        ->and($snapshot->sha256)->toBe(hash('sha256', EXECUTOR_OLD_MOTD))
+        ->and(Storage::disk('local')->get($snapshot->disk_path))->toBe(EXECUTOR_OLD_MOTD)
         ->and($snapshot->disk_path)->toContain('minepilot/snapshots/'.$fx->server->uuid.'/'.$record->uuid)
         ->and($fx->planStatus())->toBe(PlanStatus::Completed)
         ->and($fx->state()->runStatus)->toBe(RunStatus::Idle)
@@ -56,7 +56,7 @@ test('test_backup_fails_so_nothing_is_written', function () {
 });
 
 test('test_changed_file_stops_the_plan_before_any_write', function () {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
     $fx->gateway->put('server.properties', "motd=edited by someone else\n");
 
     $fx->run();
@@ -68,8 +68,8 @@ test('test_changed_file_stops_the_plan_before_any_write', function () {
 });
 
 test('test_rerun_of_the_same_execution_does_not_write_twice', function () {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $fx->gateway->put('server.properties', OLD);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
     $fx->run();
 
     // Simulate a redelivered job: the plan is approved again, but the step's record is already applied.
@@ -84,8 +84,8 @@ test('test_rerun_of_the_same_execution_does_not_write_twice', function () {
 });
 
 test('test_mismatched_ids_abort_the_job_without_touching_anything', function (string $field) {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $fx->gateway->put('server.properties', OLD);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
     $r = $fx->request;
     $args = [$r->userId, $r->serverId, $r->conversationId, $r->runId, $r->planId, $r->planHash, $r->executionId];
     $positions = ['conversationId' => 2, 'runId' => 3, 'planHash' => 5, 'executionId' => 6];
@@ -101,8 +101,8 @@ test('test_mismatched_ids_abort_the_job_without_touching_anything', function (st
 })->with(['conversationId', 'runId', 'planHash', 'executionId']);
 
 test('test_late_job_does_not_recreate_a_deleted_conversation', function () {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $fx->gateway->put('server.properties', OLD);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
     $fx->store->delete($fx->user->id, $fx->server->id);
 
     $fx->run();
@@ -113,44 +113,44 @@ test('test_late_job_does_not_recreate_a_deleted_conversation', function () {
 
 test('test_same_plan_hash_on_two_servers_does_not_collide', function () {
     $hash = hash('sha256', 'shared');
-    $a = (new Fx(null, $hash))->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $a->gateway->put('server.properties', OLD);
+    $a = (new Fx(null, $hash))->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $a->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
     $a->run();
 
-    $b = (new Fx(null, $hash))->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $b->gateway->put('server.properties', OLD);
+    $b = (new Fx(null, $hash))->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $b->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
     $b->run();
 
     expect(ChangeRecord::query()->where('plan_hash', $hash)->count())->toBe(2)
-        ->and($b->gateway->files['server.properties'])->toBe(NEW)
+        ->and($b->gateway->files['server.properties'])->toBe(EXECUTOR_NEW_MOTD)
         ->and($b->planStatus())->toBe(PlanStatus::Completed);
 });
 
 test('test_redacted_placeholder_is_never_written', function () {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', "rcon.password=«redacted:rcon.password»\n", OLD)]);
-    $fx->gateway->put('server.properties', OLD);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', "rcon.password=«redacted:rcon.password»\n", EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
 
     $fx->run();
 
-    expect($fx->gateway->files['server.properties'])->toBe(OLD)
+    expect($fx->gateway->files['server.properties'])->toBe(EXECUTOR_OLD_MOTD)
         ->and($fx->planStatus())->toBe(PlanStatus::Failed);
 });
 
 test('test_revoked_permission_blocks_the_step', function () {
     $stranger = User::factory()->create(); // not owner, no subuser rights
-    $fx = (new Fx($stranger))->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $fx->gateway->put('server.properties', OLD);
+    $fx = (new Fx($stranger))->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
 
     $fx->run();
 
-    expect($fx->gateway->files['server.properties'])->toBe(OLD)
+    expect($fx->gateway->files['server.properties'])->toBe(EXECUTOR_OLD_MOTD)
         ->and($fx->planStatus())->toBe(PlanStatus::Failed)
         ->and($fx->lastMessage())->toContain(__('minepilot::history.errors.permission_removed'));
 });
 
 test('test_stop_requested_before_the_job_starts_cancels_the_plan', function () {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
-    $fx->gateway->put('server.properties', OLD);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
+    $fx->gateway->put('server.properties', EXECUTOR_OLD_MOTD);
     $fx->store->update($fx->user->id, $fx->server->id, fn ($s) => $s->cancelRequested = true);
 
     $fx->run();
@@ -178,7 +178,7 @@ test('test_auto_rollback_undoes_earlier_steps_when_a_later_step_fails', function
 });
 
 test('test_job_uses_one_try_and_carries_every_id', function () {
-    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', NEW, OLD)]);
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'server.properties', EXECUTOR_NEW_MOTD, EXECUTOR_OLD_MOTD)]);
     $job = $fx->job();
 
     expect($job->tries)->toBe(1)

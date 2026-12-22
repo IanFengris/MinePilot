@@ -17,6 +17,7 @@ return [
         'step' => 'Step',
         'path' => 'Path',
         'summary' => 'Summary',
+        'summary_generic' => ':step (details need permission to read files)',
         'status' => 'Status',
     ],
     'actions' => [
@@ -67,6 +68,7 @@ return [
         'summary_cancelled' => 'Stopped by you after :done of :total steps.',
         'summary_unverified' => ':done of :total steps done. Step :step ran but could not be verified, so the run stopped. Check the result.',
         'activity_step' => 'Step :index: :type',
+        'activity_abandoned' => 'The run stopped unexpectedly',
     ],
     'settings' => [
         'saved' => 'Settings saved.',

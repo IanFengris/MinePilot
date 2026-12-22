@@ -17,6 +17,7 @@ use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\ActivityStatus;
 use MinePilot\Enums\ActivityType;
 use MinePilot\Enums\MessageRole;
+use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Jobs\Contracts\ResumesAgent;
 use MinePilot\Plans\PlanStep;
@@ -77,23 +78,59 @@ final class ExecutionReporter
         }
     }
 
+    /**
+     * Recovery after a crash, timeout or unexpected error: marks the still approved/executing plan of this run
+     * as failed, clears runStatus and records an event. Does nothing when the plan already finished or the
+     * conversation is gone or newer. Only ids and fixed texts are written, never exception messages.
+     */
+    public function abandon(ExecutionRequest $request): void
+    {
+        $now = $this->clock->now();
+        $reason = __('minepilot::history.errors.unexpected');
+        $event = new ActivityEvent(
+            (string) Str::uuid(), 'main', null, ActivityType::PlanStep,
+            __('minepilot::history.execution.activity_abandoned'), ActivityStatus::Failed, $now, $now, null, $reason,
+        );
+        $message = new StoredMessage((string) Str::uuid(), MessageRole::Assistant, $reason, $now);
+
+        $written = $this->mutate($request, static function (ConversationState $state) use ($request, $event, $message): void {
+            $changed = false;
+            foreach ($state->plans as $key => $plan) {
+                if ($plan->id === $request->planId && $plan->executionId === $request->executionId
+                    && in_array($plan->status, [PlanStatus::Approved, PlanStatus::Executing], true)) {
+                    $state->plans[$key] = $plan->withStatus(PlanStatus::Failed);
+                    $changed = true;
+                }
+            }
+            if (! $changed) {
+                throw new StaleRun(); // already finished: nothing to recover
+            }
+            $state->activity[] = $event;
+            $state->messages[] = $message;
+            $state->runStatus = RunStatus::Idle;
+            $state->cancelRequested = false;
+        });
+
+        if ($written) {
+            $this->resumes->resume($request->userId, $request->serverId, $request->conversationId, $request->runId);
+        }
+    }
+
     /** @param callable(ConversationState): void $change @return bool whether the conversation still matched */
     private function mutate(ExecutionRequest $request, callable $change): bool
     {
-        $current = $this->store->get($request->userId, $request->serverId);
-        if ($current === null || ! $request->matches($current)) {
+        try {
+            $saved = $this->store->updateIfExists($request->userId, $request->serverId, function (ConversationState $state) use ($request, $change): void {
+                if (! $request->matches($state)) {
+                    throw new StaleRun(); // aborts before saving: a late job never writes into a newer conversation
+                }
+                $change($state);
+            });
+        } catch (StaleRun) {
             return false;
         }
 
-        $matched = false;
-        $this->store->update($request->userId, $request->serverId, function (ConversationState $state) use ($request, $change, &$matched): void {
-            if ($request->matches($state)) {
-                $matched = true;
-                $change($state);
-            }
-        });
-
-        return $matched;
+        return $saved !== null;
     }
 
     private function summary(ExecutionResult $result): string

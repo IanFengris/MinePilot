@@ -12,6 +12,7 @@
   "panel_version": "^1.0.0",
   "api_version": 1,
   "composer_packages": {
-    "firebase/php-jwt": "^6.10"
+    "firebase/php-jwt": "^6.10",
+    "sebastian/diff": "^6.0 || ^7.0"
   }
 }

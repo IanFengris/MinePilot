@@ -23,7 +23,7 @@ use MinePilot\Server\Contracts\ServerGateway;
 
 /**
  * Renames a file or folder inside its own folder (params: from, to). The gateway renames by folder and
- * plain names, so a move to another folder is refused. No backup: the step is trivially reversible.
+ * plain names, so a move to another folder is refused. The old and the new path are snapshotted like any file step; a folder or a file too big for a snapshot is protected by a full backup instead (taken on demand by BackupService).
  */
 final class FileRenameHandler implements StepHandler
 {

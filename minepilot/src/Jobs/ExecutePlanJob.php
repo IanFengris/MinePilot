@@ -12,6 +12,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use MinePilot\Plans\Execution\ExecutionRequest;
 use MinePilot\Plans\PlanExecutor;
+use Throwable;
 
 /**
  * Queue entry point for executing one approved plan. Carries every id of the run; PlanExecutor aborts when
@@ -45,7 +46,22 @@ final class ExecutePlanJob implements ShouldQueue
 
     public function handle(PlanExecutor $executor): void
     {
-        $executor->execute(new ExecutionRequest(
+        $executor->execute($this->request());
+    }
+
+    /**
+     * Called by the queue when the job crashed or timed out. Fails the plan and frees the conversation.
+     * Pelican's retry_after (default 90 s) is shorter than this job, but tries = 1 plus the execution
+     * claim (approved -> executing, idempotency per step) make a second pickup harmless.
+     */
+    public function failed(Throwable $exception): void
+    {
+        app(PlanExecutor::class)->abandon($this->request());
+    }
+
+    private function request(): ExecutionRequest
+    {
+        return new ExecutionRequest(
             $this->userId,
             $this->serverId,
             $this->conversationId,
@@ -53,6 +69,6 @@ final class ExecutePlanJob implements ShouldQueue
             $this->planId,
             $this->planHash,
             $this->executionId,
-        ));
+        );
     }
 }

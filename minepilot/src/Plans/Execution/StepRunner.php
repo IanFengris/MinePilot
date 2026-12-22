@@ -8,12 +8,14 @@ namespace MinePilot\Plans\Execution;
 
 use App\Models\Server;
 use App\Models\User;
+use MinePilot\Access\PathGuard;
 use MinePilot\Backups\BackupPolicy;
 use MinePilot\Backups\BackupService;
 use MinePilot\Backups\ChangeRecorder;
 use MinePilot\Enums\ChangeStatus;
 use MinePilot\Exceptions\StepFailed;
 use MinePilot\Models\ChangeRecord;
+use MinePilot\Plans\Contracts\ReportsTargetPath;
 use MinePilot\Plans\Contracts\StepHandler;
 use MinePilot\Plans\Contracts\StepOutcome;
 use MinePilot\Plans\PlanStep;
@@ -33,6 +35,7 @@ final class StepRunner
         private readonly BackupPolicy $policy,
         private readonly BackupService $backups,
         private readonly ChangeRecorder $records,
+        private readonly PathGuard $guard,
     ) {
     }
 
@@ -48,7 +51,8 @@ final class StepRunner
         $paths = $handler->paths($step);
         $record = $this->records->open(
             $server, $user, $request->planHash, $step->index, $step->type,
-            $paths === [] ? null : $paths[array_key_last($paths)],
+            // SECURITY/consistency: the normalised path, the same spelling FileSnapshot.path uses (S11).
+            $paths === [] ? null : $this->guard->assertAllowed($paths[array_key_last($paths)]),
             $step->preview?->summary ?? $step->reason,
             $request->executionId, $request->conversationId,
         );
@@ -84,9 +88,16 @@ final class StepRunner
         // SECURITY: nothing is written before this returns; a failed backup aborts the step.
         $backupUuid = $this->backups->protect($server, $record, $this->policy->planFor($step, $handler, $request->executionId));
 
+        // The backup can take minutes: compare the approved base hash again so an edit made meanwhile is not overwritten (S2).
+        $this->preflight->recheck($server, $step, $handler);
+
         $outcome = $handler->execute($step, $server, $user);
         if (! $outcome->success) {
             throw new StepFailed($outcome->message);
+        }
+
+        if ($handler instanceof ReportsTargetPath && $outcome->success) {
+            $this->records->setTarget($record, $handler->targetPath($step, $outcome));
         }
 
         $verified = $this->verified($handler, $step, $server, $outcome);

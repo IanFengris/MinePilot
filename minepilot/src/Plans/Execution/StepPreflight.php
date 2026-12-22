@@ -8,16 +8,12 @@ namespace MinePilot\Plans\Execution;
 
 use App\Models\Server;
 use App\Models\User;
-use MinePilot\Access\AccessGuard;
-use MinePilot\Access\PathGuard;
-use MinePilot\Enums\AiPermission;
-use MinePilot\Enums\PowerAction;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\FileChangedSinceProposal;
 use MinePilot\Exceptions\RedactedContentWrite;
-use MinePilot\Exceptions\StepFailed;
 use MinePilot\Plans\Contracts\StepHandler;
 use MinePilot\Plans\PlanStep;
+use MinePilot\Plans\StepAccessChecker;
 use MinePilot\Server\Contracts\ServerGateway;
 
 /**
@@ -28,8 +24,7 @@ use MinePilot\Server\Contracts\ServerGateway;
 final class StepPreflight
 {
     public function __construct(
-        private readonly AccessGuard $access,
-        private readonly PathGuard $paths,
+        private readonly StepAccessChecker $access,
         private readonly ServerGateway $gateway,
     ) {
     }
@@ -37,32 +32,23 @@ final class StepPreflight
     /** @throws \MinePilot\Exceptions\MinePilotException */
     public function check(User $user, Server $server, PlanStep $step, StepHandler $handler): void
     {
-        $this->assertAccess($user, $server, $step, $handler);
+        // SECURITY: the same checker as propose and approve (AI keys, native keys incl. file.archive, power
+        // action, PathGuard for every path), so a permission revoked after approval blocks the step.
+        $this->access->assert($user, $server, $step, $handler);
 
-        $paths = $handler->paths($step);
-        foreach ($paths as $path) {
-            $this->paths->assertAllowed($path);
-        }
-
-        $this->assertUnchanged($server, $step, $paths[0] ?? null);
+        $this->assertUnchanged($server, $step, $handler->paths($step)[0] ?? null);
         $this->assertNoRedactedContent($step);
     }
 
-    private function assertAccess(User $user, Server $server, PlanStep $step, StepHandler $handler): void
+    /**
+     * Compares the file with the approved base hash again. StepRunner calls this a second time after the
+     * backup, because a full backup can take minutes (review R-2 S2).
+     *
+     * @throws FileChangedSinceProposal
+     */
+    public function recheck(Server $server, PlanStep $step, StepHandler $handler): void
     {
-        foreach ($handler->requiredPermissions($step) as $permission) {
-            // Power is checked per action below, because "power" maps to all three native keys.
-            if ($permission === AiPermission::Power && $step->type === StepType::Power) {
-                continue;
-            }
-            $this->access->assert($user, $server, $permission);
-        }
-
-        if ($step->type === StepType::Power) {
-            $action = PowerAction::tryFrom((string) ($step->params['action'] ?? ''))
-                ?? throw new StepFailed($step->type->label());
-            $this->access->assertCanPower($user, $server, $action);
-        }
+        $this->assertUnchanged($server, $step, $handler->paths($step)[0] ?? null);
     }
 
     /** @throws FileChangedSinceProposal */

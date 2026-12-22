@@ -34,6 +34,7 @@ final readonly class ResolvedContent
             $this->directory,
             $this->version->sha1,
             $this->version->sha512,
+            $this->version->sha256,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 }

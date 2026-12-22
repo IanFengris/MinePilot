@@ -67,6 +67,14 @@ final class ChangeRecorder
         ]);
     }
 
+    /** Sets the target for steps that only know it after running (content_install); root-relative, normalised. */
+    public function setTarget(ChangeRecord $record, ?string $path): void
+    {
+        if ($path !== null) {
+            $record->update(['target_path' => $path]);
+        }
+    }
+
     public function fail(ChangeRecord $record, Throwable $error): void
     {
         $record->update([

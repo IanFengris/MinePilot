@@ -50,6 +50,9 @@ final class PlanExecutor
         $server = Server::query()->find($request->serverId);
         $user = User::query()->find($request->userId);
         if ($server === null || $user === null) {
+            // The plan can never run: close it instead of leaving it "executing" (S3).
+            $this->abandon($request);
+
             return;
         }
 
@@ -66,6 +69,33 @@ final class PlanExecutor
     }
 
     private function locked(ExecutionRequest $request, User $user, Server $server): void
+    {
+        try {
+            $this->claimAndRun($request, $user, $server);
+        } catch (Throwable $e) {
+            $this->log->channel((string) config('minepilot.log_channel'))->error('minepilot.executor.crashed', [
+                'execution_id' => $request->executionId, 'exception' => $e::class,
+            ]);
+            $this->abandon($request);
+        }
+    }
+
+    /**
+     * Recovery entry point (also used by ExecutePlanJob::failed): fails the still running plan of this
+     * request and frees the conversation. Never throws.
+     */
+    public function abandon(ExecutionRequest $request): void
+    {
+        try {
+            $this->reporter->abandon($request);
+        } catch (Throwable $e) {
+            $this->log->channel((string) config('minepilot.log_channel'))->error('minepilot.executor.abandon_failed', [
+                'execution_id' => $request->executionId, 'exception' => $e::class,
+            ]);
+        }
+    }
+
+    private function claimAndRun(ExecutionRequest $request, User $user, Server $server): void
     {
         $plan = $this->claim->claim($request);
         if ($plan === null) {

@@ -11,6 +11,7 @@ use App\Models\User;
 use MinePilot\Access\AccessGuard;
 use MinePilot\Access\PathGuard;
 use MinePilot\Access\PermissionMap;
+use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\PowerAction;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\AccessDenied;
@@ -42,6 +43,10 @@ final class StepAccessChecker
         }
 
         foreach ($handler->requiredPermissions($step) as $permission) {
+            // Power maps to all three native keys; a power step is checked per action below.
+            if ($permission === AiPermission::Power && $step->type === StepType::Power) {
+                continue;
+            }
             $this->access->assert($user, $server, $permission);
         }
 

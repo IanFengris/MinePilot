@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Tools\Content;
 
+use MinePilot\Security\UntrustedContent;
 use MinePilot\Sources\Contracts\ContentSource;
 use MinePilot\Sources\Dto\ContentFilter;
 use MinePilot\Sources\Dto\ContentResult;
@@ -70,7 +71,12 @@ final class SearchContentTool extends ReadOnlyTool
             array_push($lines, ...$this->searchOne($candidate, $query, $filter));
         }
 
-        return $this->support->result($lines === [] ? __('minepilot::tools.search_content.none') : implode("\n", $lines));
+        if ($lines === []) {
+            return $this->support->result(__('minepilot::tools.search_content.none'));
+        }
+
+        // SECURITY: names and summaries are written by third parties, so they are data, never instructions.
+        return $this->support->result(UntrustedContent::wrap('search_content: '.$query, implode("\n", $lines)));
     }
 
     /** @return list<string> */

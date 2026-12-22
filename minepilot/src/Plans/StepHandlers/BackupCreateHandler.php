@@ -8,10 +8,10 @@ namespace MinePilot\Plans\StepHandlers;
 
 use App\Models\Server;
 use App\Models\User;
+use MinePilot\Backups\FullBackupRunner;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\StepType;
-use MinePilot\Plans\BackupWaiter;
 use MinePilot\Plans\Contracts\StepHandler;
 use MinePilot\Plans\Contracts\StepOutcome;
 use MinePilot\Plans\Contracts\StepPreview;
@@ -31,12 +31,9 @@ final class BackupCreateHandler implements StepHandler
     /** Letters, digits, space and _ . - : only; keeps the name harmless in every place it is shown. */
     private const NAME_PATTERN = '/^[\p{L}\p{N} _.\-:]+$/u';
 
-    /** Used when config('minepilot.backup_name_max_length') is missing. */
-    private const DEFAULT_MAX_LENGTH = 100;
-
     public function __construct(
         private readonly ServerGateway $gateway,
-        private readonly BackupWaiter $waiter,
+        private readonly FullBackupRunner $runner,
     ) {
     }
 
@@ -61,7 +58,7 @@ final class BackupCreateHandler implements StepHandler
     {
         $name = StepParams::of($step)->allowOnly(self::PARAMS)->string('name');
 
-        if (strlen($name) > (int) config('minepilot.backup_name_max_length', self::DEFAULT_MAX_LENGTH)) {
+        if (strlen($name) > (int) config('minepilot.backup_name_max_length')) {
             throw new InvalidPlan('param_too_long', ['param' => 'name']);
         }
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
@@ -83,12 +80,10 @@ final class BackupCreateHandler implements StepHandler
 
     public function execute(PlanStep $step, Server $server, ?User $actor = null): StepOutcome
     {
-        $backup = $this->waiter->complete(
-            $server,
-            $this->gateway->createBackup($server, StepParams::of($step)->string('name')),
-        );
+        $name = StepParams::of($step)->string('name');
 
-        return new StepOutcome(true, null, $backup->name, $backup->uuid);
+        // FullBackupRunner creates the backup, waits (backup_wait_seconds) and returns the verified uuid.
+        return new StepOutcome(true, null, $name, $this->runner->run($server, $name));
     }
 
     public function verify(PlanStep $step, Server $server, StepOutcome $outcome): bool

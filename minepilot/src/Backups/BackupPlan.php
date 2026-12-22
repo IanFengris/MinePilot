@@ -16,6 +16,8 @@ final readonly class BackupPlan
         public array $paths,
         public string $backupName = '',
         public bool $coveredByFull = false,
+        /** A folder or a file too big to snapshot makes the service take a full backup instead of failing (renames). */
+        public bool $fullOnDemand = false,
     ) {
     }
 }

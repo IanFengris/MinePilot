@@ -7,10 +7,14 @@ declare(strict_types=1);
 namespace MinePilot\Plans;
 
 use App\Models\Server;
+use MinePilot\Detection\ContentKind;
+use MinePilot\Detection\Dto\DetectedServer;
 use MinePilot\Detection\InstalledContentScanner;
 use MinePilot\Detection\MinecraftDetector;
+use MinePilot\Enums\ServerSoftware;
 use MinePilot\Plans\Exceptions\InvalidPlan;
 use MinePilot\Sources\CompatibilityChecker;
+use MinePilot\Sources\LoaderMap;
 use MinePilot\Sources\Dto\ContentFilter;
 use MinePilot\Sources\Dto\ContentVersion;
 use MinePilot\Sources\SourceRegistry;
@@ -41,12 +45,32 @@ class ContentResolver
         $directory = $this->directories->forSoftware($detected->software)
             ?? throw new InvalidPlan('content_unsupported');
 
-        $version = $this->findVersion($source->versions($projectId, new ContentFilter()), $versionId);
+        $version = $this->findVersion($source->versions($projectId, $this->filter($detected)), $versionId);
         $this->assertDownloadable($version);
 
         $report = $this->checker->check($version, $detected, $this->scanner->scan($server, true, $detected->software));
 
         return new ResolvedContent($version, $directory, $report->ok, array_values(array_map('strval', $report->warnings)));
+    }
+
+    /**
+     * The same filter get_content_versions used for this server (game version, loaders, plugin or mod),
+     * with a larger limit so an older version the AI was shown is still found (config content_resolve_limit).
+     */
+    private function filter(DetectedServer $detected): ContentFilter
+    {
+        $kind = match ($detected->software) {
+            ServerSoftware::Fabric, ServerSoftware::Forge, ServerSoftware::NeoForge, ServerSoftware::Quilt => ContentKind::Mod->value,
+            ServerSoftware::Bedrock, ServerSoftware::Vanilla, ServerSoftware::Unknown => null,
+            default => ContentKind::Plugin->value,
+        };
+
+        return new ContentFilter(
+            gameVersion: $detected->mcVersion,
+            loaders: LoaderMap::accepted($detected->software),
+            kind: $kind,
+            limit: (int) config('minepilot.content_resolve_limit'),
+        );
     }
 
     /** @param list<ContentVersion> $versions */

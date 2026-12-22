@@ -66,7 +66,8 @@ final class BackupRestoreHandler implements StepHandler
 
     public function backupKind(PlanStep $step): BackupKind
     {
-        // The backup being restored is the safety net; a new one would count against the backup limit.
+        // The backup being restored is the safety net; a new one would count against the Pelican backup limit.
+        // BackupPolicy also skips the major-step full backup for restores (review R-2 S10).
         return BackupKind::None;
     }
 

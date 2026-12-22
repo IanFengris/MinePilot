@@ -12,6 +12,7 @@ use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\FileTooLarge;
+use MinePilot\Plans\Contracts\ReportsTargetPath;
 use MinePilot\Plans\Contracts\StepHandler;
 use MinePilot\Plans\Contracts\StepOutcome;
 use MinePilot\Plans\Contracts\StepPreview;
@@ -30,7 +31,7 @@ use MinePilot\Server\Contracts\ServerGateway;
  * again, re-runs the compatibility check and refuses if anything changed since the preview.
  * Uses MC-11's SourceRegistry/CompatibilityChecker through ContentResolver.
  */
-final class ContentInstallHandler implements StepHandler
+final class ContentInstallHandler implements StepHandler, ReportsTargetPath
 {
     private const PARAMS = ['source', 'project_id', 'version_id'];
 
@@ -88,6 +89,9 @@ final class ContentInstallHandler implements StepHandler
         if (! $resolved->version->trusted) {
             $lines[] = __('minepilot::plans.risk_note.unverified_source');
         }
+        if ($resolved->version->sha512 === null && $resolved->version->sha256 === null && $resolved->version->sha1 === null) {
+            $lines[] = __('minepilot::plans.risk_note.no_checksum');
+        }
 
         return new StepPreview(implode("\n", $lines), null, $resolved->fingerprint());
     }
@@ -109,9 +113,27 @@ final class ContentInstallHandler implements StepHandler
             throw new InvalidPlan('content_incompatible', ['reason' => implode(' ', $resolved->warnings)]);
         }
 
+        // SECURITY: validate() checked this at propose time; the file may have appeared since, and the
+        // install has no file snapshot, so an existing jar must never be overwritten.
+        $path = $this->files->path($resolved->path());
+        if ($this->state->exists($server, $path)) {
+            throw new InvalidPlan('content_exists');
+        }
+
         $this->gateway->pullFromUrl($server, $resolved->version->downloadUrl, $resolved->directory, $resolved->version->fileName);
 
+        // SECURITY: a download that does not match the source's hash is deleted again, not left in plugins/.
+        if ($this->hashMatches($server, $path, $resolved) === false) {
+            $this->discard($server, $path);
+            throw new InvalidPlan('content_hash_mismatch');
+        }
+
         return new StepOutcome(true, null, $resolved->path());
+    }
+
+    public function targetPath(PlanStep $step, StepOutcome $outcome): ?string
+    {
+        return $outcome->message === '' ? null : $this->files->path($outcome->message);
     }
 
     public function verify(PlanStep $step, Server $server, StepOutcome $outcome): bool
@@ -119,26 +141,44 @@ final class ContentInstallHandler implements StepHandler
         $resolved = $this->resolve($step, $server);
         $path = $this->files->path($resolved->path());
 
-        return $this->state->exists($server, $path) && $this->hashMatches($server, $path, $resolved);
+        // Unreadable (too big for the gateway) is NOT a pass: it stays "unverified" for the user to confirm.
+        return $this->state->exists($server, $path) && $this->hashMatches($server, $path, $resolved) === true;
     }
 
-    /** Compares the downloaded file with the source's hash when it gave one and the file is small enough to read. */
-    private function hashMatches(Server $server, string $path, ResolvedContent $resolved): bool
+    /**
+     * Compares the downloaded file with the strongest hash the source gave.
+     *
+     * @return bool|null true = matches (or the source gave no hash), false = mismatch, null = file too big to read back
+     */
+    private function hashMatches(Server $server, string $path, ResolvedContent $resolved): ?bool
     {
-        $expected = $resolved->version;
-        if ($expected->sha512 === null && $expected->sha1 === null) {
+        $v = $resolved->version;
+        $expected = match (true) {
+            $v->sha512 !== null => ['sha512', $v->sha512],
+            $v->sha256 !== null => ['sha256', $v->sha256],
+            $v->sha1 !== null => ['sha1', $v->sha1],
+            default => null,
+        };
+        if ($expected === null) {
             return true;
         }
 
         try {
             $content = $this->gateway->readFile($server, $path);
         } catch (FileTooLarge) {
-            return true; // existence is all that can be confirmed for big files
+            return null;
         }
 
-        return $expected->sha512 !== null
-            ? hash_equals(strtolower($expected->sha512), hash('sha512', $content))
-            : hash_equals(strtolower((string) $expected->sha1), hash('sha1', $content));
+        return hash_equals(strtolower($expected[1]), hash($expected[0], $content));
+    }
+
+    private function discard(Server $server, string $path): void
+    {
+        try {
+            $this->gateway->deleteFiles($server, $this->files->parent($path), [$this->files->name($path)]);
+        } catch (\RuntimeException) {
+            // The step fails anyway; the history shows the mismatch.
+        }
     }
 
     private function resolve(PlanStep $step, Server $server): ResolvedContent

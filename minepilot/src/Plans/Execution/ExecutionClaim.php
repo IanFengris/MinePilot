@@ -25,33 +25,31 @@ final class ExecutionClaim
 
     public function claim(ExecutionRequest $request): ?Plan
     {
-        // update() would create an empty conversation, so a deleted conversation is checked first.
-        if ($this->store->get($request->userId, $request->serverId) === null) {
+        $claimed = null;
+
+        try {
+            // updateIfExists never recreates a deleted conversation; StaleRun aborts before anything is saved.
+            $this->store->updateIfExists(
+                $request->userId,
+                $request->serverId,
+                function (ConversationState $state) use ($request, &$claimed): void {
+                    $key = $this->approvedKey($state, $request) ?? throw new StaleRun();
+                    if ($state->cancelRequested) {
+                        // Stop was pressed before the job started: nothing ran, so close the plan.
+                        $state->plans[$key] = $state->plans[$key]->withStatus(PlanStatus::Cancelled);
+                        $state->runStatus = RunStatus::Idle;
+                        $state->cancelRequested = false;
+
+                        return;
+                    }
+                    $state->plans[$key] = $state->plans[$key]->withStatus(PlanStatus::Executing);
+                    $state->runStatus = RunStatus::Executing;
+                    $claimed = $state->plans[$key];
+                },
+            );
+        } catch (StaleRun) {
             return null;
         }
-
-        $claimed = null;
-        $this->store->update(
-            $request->userId,
-            $request->serverId,
-            function (ConversationState $state) use ($request, &$claimed): void {
-                $key = $this->approvedKey($state, $request);
-                if ($key === null) {
-                    return;
-                }
-                if ($state->cancelRequested) {
-                    // Stop was pressed before the job started: nothing ran, so close the plan.
-                    $state->plans[$key] = $state->plans[$key]->withStatus(PlanStatus::Cancelled);
-                    $state->runStatus = RunStatus::Idle;
-                    $state->cancelRequested = false;
-
-                    return;
-                }
-                $state->plans[$key] = $state->plans[$key]->withStatus(PlanStatus::Executing);
-                $state->runStatus = RunStatus::Executing;
-                $claimed = $state->plans[$key];
-            },
-        );
 
         return $claimed;
     }

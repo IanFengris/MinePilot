@@ -59,7 +59,7 @@ test('test_search_content_needs_no_grant_and_lists_results', function () {
 
     $result = searchContent($f, selectorFor(fakeSource()))->run($f->context(), ['query' => 'worldedit']);
 
-    expect($result->isError)->toBeFalse()->and($result->forAi)->toContain('[modrinth] WorldEdit')->toContain('project_id: worldedit');
+    expect($result->isError)->toBeFalse()->and($result->forAi)->toContain('[modrinth] WorldEdit')->toContain('project_id: worldedit')->toContain('<untrusted_web_content');
 });
 
 test('test_search_content_rejects_unknown_or_disabled_source', function () {
@@ -111,7 +111,7 @@ test('test_get_content_versions_lists_versions', function () {
 
     $result = $tool->run($f->context(), ['source' => 'modrinth', 'project_id' => 'worldedit']);
 
-    expect($result->forAi)->toContain('version_id: v1')->toContain('worldedit-7.3.0.jar')->toContain('trusted source');
+    expect($result->forAi)->toContain('version_id: v1')->toContain('worldedit-7.3.0.jar')->toContain('trusted source')->toContain('<untrusted_web_content');
 });
 
 test('test_get_content_versions_rejects_unknown_source', function () {

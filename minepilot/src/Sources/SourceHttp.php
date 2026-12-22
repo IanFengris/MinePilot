@@ -33,19 +33,19 @@ final class SourceHttp
     public function getJson(string $url, array $query = [], array $headers = []): ?array
     {
         try {
-            $response = Http::withUserAgent(self::USER_AGENT)
+            $response = Http::withUserAgent((string) config('minepilot.web_user_agent', self::USER_AGENT))
                 ->withHeaders($headers + [self::ACCEPT_HEADER => self::ACCEPT_JSON])
                 ->timeout(self::TIMEOUT_SECONDS)
                 ->withoutRedirecting()
                 ->get($url, $query);
         } catch (ConnectionException $e) {
-            Log::warning('MinePilot content source unreachable', ['url' => $url, 'error' => $e->getMessage()]);
+            Log::channel((string) config('minepilot.log_channel'))->warning('MinePilot content source unreachable', ['host' => (string) parse_url($url, PHP_URL_HOST), 'exception' => $e::class]);
 
             return null;
         }
 
         if (! $response->successful()) {
-            Log::warning('MinePilot content source error', ['url' => $url, 'status' => $response->status()]);
+            Log::channel((string) config('minepilot.log_channel'))->warning('MinePilot content source error', ['host' => (string) parse_url($url, PHP_URL_HOST), 'status' => $response->status()]);
 
             return null;
         }

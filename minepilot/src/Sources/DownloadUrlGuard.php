@@ -6,8 +6,8 @@ declare(strict_types=1);
 
 namespace MinePilot\Sources;
 
-use MinePilot\Connections\Contracts\UrlValidator;
 use MinePilot\Exceptions\UnsafeUrl;
+use MinePilot\Support\Net\ResolvingUrlValidator;
 
 /**
  * SECURITY: every download URL a source returns passes through here first. A URL that is not
@@ -19,7 +19,7 @@ final class DownloadUrlGuard
     /** @var array<string, bool> verdict per URL, valid for this request only */
     private array $verdicts = [];
 
-    public function __construct(private readonly UrlValidator $validator)
+    public function __construct(private readonly ResolvingUrlValidator $validator)
     {
     }
 
@@ -37,7 +37,8 @@ final class DownloadUrlGuard
     private function check(string $url): bool
     {
         try {
-            $this->validator->assertSafe($url, false);
+            // Rule 10: download URLs follow the web port rule (80/443), not the Ollama port list.
+            $this->validator->vet($url, array_map('intval', (array) config('minepilot.web_allowed_ports')));
 
             return true;
         } catch (UnsafeUrl) {

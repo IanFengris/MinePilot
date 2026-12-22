@@ -49,19 +49,42 @@ final class ConversationStore
         $lock = Cache::lock(CacheKeys::conversationLock($userId, $serverId), self::LOCK_SECONDS);
 
         return $lock->block(self::LOCK_SECONDS, function () use ($userId, $serverId, $mutator): ConversationState {
-            $now = $this->clock->now();
-            $state = $this->get($userId, $serverId) ?? ConversationState::create($userId, $serverId, $now);
+            $state = $this->get($userId, $serverId) ?? ConversationState::create($userId, $serverId, $this->clock->now());
 
-            $mutator($state);
-
-            $state->version++;
-            $state->updatedAt = $now;
-
-            Cache::put(CacheKeys::conversation($userId, $serverId), $state->toArray(), $this->ttl());
-            $this->addToIndex($userId, $serverId);
-
-            return $state;
+            return $this->apply($userId, $serverId, $state, $mutator);
         });
+    }
+
+    /**
+     * Like update(), but NEVER creates a conversation: returns null when none exists. For late writers
+     * (queued jobs) that must not resurrect a conversation the user deleted. A mutator that throws aborts
+     * the update before anything is saved.
+     *
+     * @param  callable(ConversationState): mixed  $mutator
+     */
+    public function updateIfExists(int $userId, int $serverId, callable $mutator): ?ConversationState
+    {
+        $lock = Cache::lock(CacheKeys::conversationLock($userId, $serverId), self::LOCK_SECONDS);
+
+        return $lock->block(self::LOCK_SECONDS, function () use ($userId, $serverId, $mutator): ?ConversationState {
+            $state = $this->get($userId, $serverId);
+
+            return $state === null ? null : $this->apply($userId, $serverId, $state, $mutator);
+        });
+    }
+
+    /** Runs the mutator on the state read under the lock, bumps the version and saves. */
+    private function apply(int $userId, int $serverId, ConversationState $state, callable $mutator): ConversationState
+    {
+        $mutator($state);
+
+        $state->version++;
+        $state->updatedAt = $this->clock->now();
+
+        Cache::put(CacheKeys::conversation($userId, $serverId), $state->toArray(), $this->ttl());
+        $this->addToIndex($userId, $serverId);
+
+        return $state;
     }
 
     public function delete(int $userId, int $serverId): void

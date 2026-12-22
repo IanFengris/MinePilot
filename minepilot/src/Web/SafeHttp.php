@@ -6,9 +6,9 @@ declare(strict_types=1);
 
 namespace MinePilot\Web;
 
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Exceptions\UnsafeUrl;
 use MinePilot\Exceptions\WebFetchFailed;
 use MinePilot\Support\Net\ResolvingUrlValidator;
@@ -20,11 +20,12 @@ use MinePilot\Support\Net\ResolvingUrlValidator;
  * Per hop: only http/https, ports from config('minepilot.web_allowed_ports'), no credentials in the URL,
  * the host is resolved HERE and every address must be public (IPv4 and IPv6, see IpRanges), then the
  * request is pinned to the vetted address with CURLOPT_RESOLVE (PinnedRequestOptions) so curl cannot
- * resolve again. Redirects are followed manually, at most config('minepilot.web_max_redirects'),
- * and every Location is vetted like the first URL. The body is read in chunks and aborted at the cap.
+ * resolve again, and the connected address is verified through on_stats. Redirects are followed manually, at most config('minepilot.web_max_redirects'),
+ * and every Location is vetted like the first URL. The body size is capped inside curl (progress callback) and again by BoundedBodyReader.
  *
  * HTTP client: Laravel Http with withOptions(['curl' => ...]) because Laravel's Http facade is built on
- * Guzzle's curl handler, which passes the 'curl' option array straight to curl_setopt_array.
+ * Guzzle's curl handler (NO 'stream' option, which would select StreamHandler), which passes the
+ * 'curl' option array straight to curl_setopt_array.
  */
 final class SafeHttp
 {
@@ -68,7 +69,7 @@ final class SafeHttp
         for ($hop = 0; $hop <= $maxRedirects; $hop++) {
             // SECURITY: vet before every request, including each redirect target.
             $target = $this->validator->vet($current, $ports);
-            $response = $this->send($method, $current, $this->options->build($target, $timeout));
+            $response = $this->send($method, $current, $this->options->build($target, $timeout, $method === 'HEAD' ? null : $maxBytes));
 
             if (! in_array($response->status(), self::REDIRECT_STATUSES, true)) {
                 return $this->toSafeResponse($method, $response, $current, $maxBytes);
@@ -91,7 +92,14 @@ final class SafeHttp
                 ->withoutRedirecting()
                 ->withUserAgent((string) config('minepilot.web_user_agent'))
                 ->send($method, $url);
-        } catch (ConnectionException) {
+        } catch (\Throwable $error) {
+            // A callback abort (too large, wrong connected address) may arrive wrapped by Guzzle/Laravel.
+            for ($e = $error; $e !== null; $e = $e->getPrevious()) {
+                if ($e instanceof MinePilotException) {
+                    throw $e;
+                }
+            }
+
             throw new WebFetchFailed('network', 'Connection failed');
         }
     }

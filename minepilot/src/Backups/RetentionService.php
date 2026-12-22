@@ -80,7 +80,8 @@ final class RetentionService
         $total = (int) FileSnapshot::query()->where('server_id', $serverId)->sum('size_bytes');
         $deleted = 0;
 
-        foreach (FileSnapshot::query()->where('server_id', $serverId)->lazyById() as $snapshot) {
+        // Zero-size rows ("file did not exist") free nothing and are the only record of a created file: keep them.
+        foreach (FileSnapshot::query()->where('server_id', $serverId)->where('size_bytes', '>', 0)->lazyById() as $snapshot) {
             if ($total <= $limitBytes) {
                 break;
             }

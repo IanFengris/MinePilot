@@ -8,6 +8,7 @@ namespace MinePilot\Backups;
 
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\ChangeStatus;
+use MinePilot\Enums\StepType;
 use MinePilot\Models\ChangeRecord;
 use MinePilot\Plans\Contracts\StepHandler;
 use MinePilot\Plans\PlanStep;
@@ -25,19 +26,28 @@ final class BackupPolicy
         $kind = $handler->backupKind($step);
 
         $snapshot = $step->type->isFileStep() || $kind === BackupKind::FileSnapshot;
-        $wantsFull = $kind === BackupKind::Full || $step->type->isMajor();
+        // backup_restore never gets an extra full backup: a new one would count against the Pelican backup
+        // limit and could block exactly the restore the user needs. The backup being restored is its safety net.
+        $isRestore = $step->type === StepType::BackupRestore;
+        $wantsFull = $kind === BackupKind::Full || ($step->type->isMajor() && ! $isRestore);
         // One verified full backup per execution is enough; an earlier backup step already made it.
-        $full = $wantsFull && ! $this->executionHasBackup($executionId);
+        $hasBackup = $this->executionHasBackup($executionId);
+        $full = $wantsFull && ! $hasBackup;
+        // A rename of a folder or a big file cannot be snapshotted; it is then covered by a full backup,
+        // taken on demand by BackupService (review R-2 S5).
+        $isRename = $step->type === StepType::FileRename;
 
         return new BackupPlan(
             $snapshot,
             $full,
             $handler->paths($step),
             __('minepilot::history.backup.name', ['execution' => substr($executionId, 0, 8)]),
-            $wantsFull,
+            $wantsFull || ($isRename && $hasBackup),
+            $isRename && ! $wantsFull && ! $hasBackup,
         );
     }
 
+    /** Name of the one DB query a policy makes: did an earlier step of this execution already take a backup? */
     private function executionHasBackup(string $executionId): bool
     {
         return ChangeRecord::query()

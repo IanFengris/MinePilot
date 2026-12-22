@@ -38,34 +38,53 @@ final class BackupService
     public function protect(Server $server, ChangeRecord $record, BackupPlan $plan): ?string
     {
         $uuid = $plan->full ? $this->full->run($server, $plan->backupName) : null;
+        $covered = $plan->coveredByFull;
 
         if ($plan->snapshot) {
             foreach (array_values($plan->paths) as $position => $path) {
-                $this->snapshot($server, $record, $this->allowed($path), $position, $plan->coveredByFull);
+                $skipped = $this->snapshot($server, $record, $this->allowed($path), $position, $covered);
+                if (! $skipped) {
+                    continue;
+                }
+                if (! $plan->fullOnDemand || $uuid !== null) {
+                    throw new BackupFailed('Snapshot could not be made');
+                }
+                // Folder or oversized file: the full backup is its protection (S5).
+                $uuid = $this->full->run($server, $plan->backupName);
+                $covered = true;
             }
         }
 
         return $uuid;
     }
 
-    /** @throws BackupFailed */
-    private function snapshot(Server $server, ChangeRecord $record, string $path, int $position, bool $covered): void
+    /**
+     * @return bool true when the path was NOT snapshotted (folder or too big) and the caller must provide a full backup
+     *
+     * @throws BackupFailed
+     */
+    private function snapshot(Server $server, ChangeRecord $record, string $path, int $position, bool $covered): bool
     {
         try {
             if (! $this->gateway->fileExists($server, $path)) {
                 $this->save($server, $record, $path, null, $position);
 
-                return;
+                return false;
             }
             $this->save($server, $record, $path, $this->gateway->readFile($server, $path), $position);
+
+            return false;
         } catch (RuntimeException $e) {
             if ($e instanceof BackupFailed) {
                 throw $e;
             }
+            $unsnapshottable = $e instanceof FileTooLarge || $this->isFolder($server, $path);
             // A folder, or a file too big to snapshot, is only acceptable when a full backup covers it.
-            if (! $covered || ! ($e instanceof FileTooLarge || $this->isFolder($server, $path))) {
+            if (! $unsnapshottable) {
                 throw new BackupFailed('Snapshot could not be made');
             }
+
+            return ! $covered;
         }
     }
 

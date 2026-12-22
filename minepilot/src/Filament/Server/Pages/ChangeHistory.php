@@ -99,7 +99,7 @@ final class ChangeHistory extends Page implements HasActions, HasTable
         $mayRead = $this->access->can($this->user(), $this->server(), AiPermission::FileRead);
 
         return $table
-            ->query(fn () => ChangeRecord::query()->where('server_id', $this->server()->id)->with('user'))
+            ->query(fn () => ChangeRecord::query()->where('server_id', $this->server()->id)->with('user')->withExists('snapshots'))
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('created_at')->label(__('minepilot::history.columns.time'))->dateTime()->sortable(),
@@ -108,8 +108,9 @@ final class ChangeHistory extends Page implements HasActions, HasTable
                     ->formatStateUsing(fn ($state): string => $state->label()),
                 // Paths can reveal private files, so they need the AI read permission.
                 TextColumn::make('target_path')->label(__('minepilot::history.columns.path'))->visible($mayRead),
+                // The stored summary contains the path, so it is shown only to users who may read that path.
                 TextColumn::make('summary')->label(__('minepilot::history.columns.summary'))
-                    ->formatStateUsing(fn (string $state): string => Str::limit($state, (int) config('minepilot.history_summary_chars'))),
+                    ->formatStateUsing(fn (string $state, ChangeRecord $record): string => Str::limit($this->safeSummary($record), (int) config('minepilot.history_summary_chars'))),
                 TextColumn::make('status')->label(__('minepilot::history.columns.status'))->badge()
                     ->formatStateUsing(fn ($state): string => $state->label())
                     ->color(fn ($state): string => match ($state) {
@@ -138,9 +139,9 @@ final class ChangeHistory extends Page implements HasActions, HasTable
             ->label(__('minepilot::history.actions.view_diff'))
             ->icon('tabler-git-compare')
             // SECURITY: a diff shows file contents, so it needs read permission for that path.
-            ->visible(fn (ChangeRecord $record): bool => $record->snapshots()->exists()
+            ->visible(fn (ChangeRecord $record): bool => $record->snapshots_exists
                 && $this->access->canRead($this->user(), $this->server(), (string) $record->target_path))
-            ->modalHeading(fn (ChangeRecord $record): string => __('minepilot::history.diff.heading', ['summary' => $record->summary]))
+            ->modalHeading(fn (ChangeRecord $record): string => __('minepilot::history.diff.heading', ['summary' => $this->safeSummary($record)]))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(__('minepilot::history.actions.close'))
             ->modalContent(function (ChangeRecord $record): Htmlable {
@@ -150,6 +151,15 @@ final class ChangeHistory extends Page implements HasActions, HasTable
             });
     }
 
+    /** SECURITY: the real summary only for users who may read the path; others get a path-free label. */
+    private function safeSummary(ChangeRecord $record): string
+    {
+        $path = (string) $record->target_path;
+        $mayRead = $path !== '' && $this->access->canRead($this->user(), $this->server(), $path);
+
+        return $mayRead ? $record->summary : __('minepilot::history.columns.summary_generic', ['step' => $record->step_type->label()]);
+    }
+
     private function rollbackAction(): Action
     {
         return Action::make('rollback')
@@ -157,7 +167,7 @@ final class ChangeHistory extends Page implements HasActions, HasTable
             ->icon('tabler-arrow-back-up')
             ->color('warning')
             ->visible(fn (ChangeRecord $record): bool => $record->status !== ChangeStatus::RolledBack
-                && $record->snapshots()->exists()
+                && $record->snapshots_exists
                 && $this->access->can($this->user(), $this->server(), AiPermission::FileWrite))
             ->requiresConfirmation()
             ->modalHeading(__('minepilot::history.rollback.heading'))

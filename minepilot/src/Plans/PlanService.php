@@ -48,6 +48,8 @@ final class PlanService
         $parsed = $this->parser->parse($proposal);
         $this->assertRestoreAlone($parsed->steps);
 
+        $this->checker->assertDistinctPaths($parsed->steps);
+
         $steps = [];
         foreach ($this->backups->insert($parsed->steps, $server, $parsed->title) as $step) {
             $steps[] = $this->checker->check($user, $server, $step);

@@ -10,8 +10,13 @@ use SebastianBergmann\Diff\Differ;
 use SebastianBergmann\Diff\Output\UnifiedDiffOutputBuilder;
 
 /**
- * Builds the unified diff shown on the plan card (sebastian/diff ships with Pelican).
- * Pure text in, text out: never touches the server.
+ * Builds the unified diff shown on the plan card. sebastian/diff is a dev-only package in Pelican, so
+ * plugin.json requires it itself (composer_packages). Pure text in, text out: never touches the server.
+ *
+ * SECURITY: the diff is built from the RAW old file, so it can contain secrets. It is shown to the approving
+ * user only (who may read the file). MC-12 (PlanReviewer / prompt rebuild) must pass previews through
+ * SecretRedactor::redactFile before the AI sees them. Truncation is by whole characters (mb_strcut), so
+ * the stored text stays valid UTF-8 for Livewire/JSON.
  */
 final class DiffRenderer
 {
@@ -28,7 +33,7 @@ final class DiffRenderer
             return $diff;
         }
 
-        return substr($diff, 0, $max)."\n".__('minepilot::plans.diff.truncated')."\n";
+        return mb_strcut($diff, 0, $max, 'UTF-8')."\n".__('minepilot::plans.diff.truncated')."\n";
     }
 
     /** @return array{added: int, removed: int} counts of changed lines in a unified diff */

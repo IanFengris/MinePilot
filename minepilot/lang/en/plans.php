@@ -38,6 +38,7 @@ return [
     ],
     'risk_note' => [
         'unverified_source' => 'This file comes from an unverified source.',
+        'no_checksum' => 'The source gives no checksum, so the download cannot be checked against one.',
     ],
     'not_approvable' => [
         'no_plan' => 'the plan no longer exists',
@@ -85,6 +86,8 @@ return [
         'content_unsupported' => 'Plugins and mods cannot be installed on this kind of server.',
         'content_file_name' => 'The download has an unsafe file name.',
         'content_exists' => 'A file with that name is already installed.',
+        'content_hash_mismatch' => 'The downloaded file does not match the source checksum and was deleted.',
+        'same_path_twice' => 'The path ":path" is used by more than one step. Merge them into one step.',
         'content_changed' => 'The download changed since the plan was proposed. Ask for a new plan.',
         'content_path' => 'Only a file directly inside plugins/ or mods/ can be removed.',
     ],

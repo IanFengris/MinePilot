@@ -220,4 +220,33 @@ return [
     // MC-09 settings page: upper bounds the owner may enter.
     'snapshot_retention_days_max' => 3650,
     'snapshot_max_mb_max' => 102400,
+
+    // ---- MC-08/MC-09 review fixes (R-2) ----
+
+    // Plan limits: steps per plan, characters of title and free text, excluded paths, command length.
+    'plan_max_steps' => 25,
+    'plan_title_max_length' => 200,
+    'plan_text_max_length' => 500,
+    'plan_max_exclusions' => 50,
+    'plan_command_max_length' => 1000,
+
+    // Longest name (bytes) of a backup the AI may create.
+    'backup_name_max_length' => 100,
+
+    // Longest unified diff (bytes) stored on the plan card; longer diffs are cut with a note.
+    // NOTE: previews hold UNREDACTED file content; MC-12 must redact before the AI sees them.
+    'plan_diff_max_chars' => 20000,
+
+    // Plans (newest first) kept in a conversation's history.
+    'plan_history_limit' => 20,
+
+    // Power steps: seconds between two state checks, longest wait for the target state,
+    // and grace period after a restart before the state is trusted.
+    'power_poll_interval_seconds' => 1,
+    'power_verify_timeout_seconds' => 30,
+    'power_restart_grace_seconds' => 5,
+
+    // content_install: versions requested from the source when looking up the approved version
+    // (Modrinth allows at most 100). Larger than the list the AI saw, so older versions resolve too.
+    'content_resolve_limit' => 100,
 ];

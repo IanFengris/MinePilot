@@ -8,6 +8,7 @@ namespace MinePilot\Plans;
 
 use App\Models\Server;
 use App\Models\User;
+use MinePilot\Access\PathGuard;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Plans\Exceptions\InvalidPlan;
 
@@ -21,7 +22,37 @@ final class PlanStepChecker
         private readonly StepHandlerRegistry $handlers,
         private readonly StepAccessChecker $access,
         private readonly RiskAssessor $risk,
+        private readonly PathGuard $guard,
     ) {
+    }
+
+    /**
+     * Every step is previewed against the CURRENT server state, so two file steps on one path would carry a
+     * stale base hash (or fail at propose). Such a plan is refused; the AI must merge them (review R-2 S9).
+     *
+     * @param  list<PlanStep>  $steps
+     *
+     * @throws InvalidPlan
+     */
+    public function assertDistinctPaths(array $steps): void
+    {
+        $seen = [];
+        foreach ($steps as $step) {
+            if (! $step->type->isFileStep()) {
+                continue;
+            }
+            try {
+                $paths = array_unique(array_map(fn (string $raw): string => $this->guard->assertAllowed($raw), $this->handlers->get($step->type)->paths($step)));
+            } catch (MinePilotException $e) {
+                throw InvalidPlan::forStep($step->index, $step->type->value, $e);
+            }
+            foreach ($paths as $path) {
+                if (isset($seen[$path])) {
+                    throw InvalidPlan::forStep($step->index, $step->type->value, new InvalidPlan('same_path_twice', ['path' => $path]));
+                }
+                $seen[$path] = true;
+            }
+        }
     }
 
     /**

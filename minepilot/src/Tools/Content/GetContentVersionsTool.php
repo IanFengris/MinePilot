@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Tools\Content;
 
 use MinePilot\Exceptions\MinePilotException;
+use MinePilot\Security\UntrustedContent;
 use MinePilot\Sources\Dto\ContentVersion;
 use MinePilot\Tools\InvalidToolArguments;
 use MinePilot\Tools\ReadOnlyTool;
@@ -77,7 +78,11 @@ final class GetContentVersionsTool extends ReadOnlyTool
             return $this->support->result(__('minepilot::tools.get_content_versions.none'));
         }
 
-        return $this->support->result(implode("\n", array_map($this->line(...), $versions)));
+        // SECURITY: version and file names come from third parties; wrap them as untrusted data.
+        return $this->support->result(UntrustedContent::wrap(
+            'get_content_versions: '.$key.'/'.$this->requiredString($arguments, 'project_id'),
+            implode("\n", array_map($this->line(...), $versions)),
+        ));
     }
 
     private function line(ContentVersion $version): string

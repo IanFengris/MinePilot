@@ -9,16 +9,19 @@ namespace MinePilot\Tests\Fakes;
 use App\Models\Server;
 use App\Models\User;
 use MinePilot\Enums\PowerAction;
-use MinePilot\Exceptions\PathNotAllowed;
+use MinePilot\Access\PathGuard;
+use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Server\Dto\BackupInfo;
 use MinePilot\Server\Dto\FileEntry;
 use MinePilot\Server\Dto\ServerResources;
+use MinePilot\Server\GatewayPaths;
 use RuntimeException;
 
 /**
  * In-memory server for tests: a path => content map, recorded write operations and commands.
- * Paths are stored with a leading slash, e.g. "/plugins/a.jar".
+ * Paths are root-relative like the real gateway, e.g. "plugins/a.jar" (root is ""), and are checked by the
+ * REAL PathGuard through GatewayPaths, so a caller that passes "/plugins" fails here exactly as in production.
  */
 final class FakeServerGateway implements ServerGateway
 {
@@ -55,12 +58,18 @@ final class FakeServerGateway implements ServerGateway
     /** @var list<string> */
     public array $writeLog = [];
 
+    /** @var list<string> root-relative folders that were listed, in call order */
+    public array $listLog = [];
+
     public ServerResources $resources;
 
     public bool $failBackups = false;
 
+    private readonly GatewayPaths $paths;
+
     public function __construct()
     {
+        $this->paths = new GatewayPaths(new PathGuard());
         $this->resources = new ServerResources('running');
     }
 
@@ -78,7 +87,12 @@ final class FakeServerGateway implements ServerGateway
 
     public function listDirectory(Server $s, string $path): array
     {
-        $prefix = rtrim($this->norm($path), '/').'/';
+        $folder = $this->norm($path);
+        $this->listLog[] = $folder;
+        if (! $this->fileExists($s, $folder)) {
+            throw new GatewayFailure('not_found');
+        }
+        $prefix = $folder === '' ? '' : $folder.'/';
         $entries = [];
 
         foreach (array_keys($this->files) as $file) {
@@ -111,8 +125,16 @@ final class FakeServerGateway implements ServerGateway
     public function fileExists(Server $s, string $path): bool
     {
         $path = $this->norm($path);
+        if ($path === '' || isset($this->files[$path]) || isset($this->directories[$path])) {
+            return true;
+        }
+        foreach (array_keys($this->files) as $file) {
+            if (str_starts_with($file, $path.'/')) {
+                return true;
+            }
+        }
 
-        return isset($this->files[$path]) || isset($this->directories[$path]);
+        return false;
     }
 
     public function resources(Server $s): ServerResources
@@ -207,15 +229,11 @@ final class FakeServerGateway implements ServerGateway
 
     private function norm(string $path): string
     {
-        if (str_contains($path, '..') || str_contains($path, "\0")) {
-            throw new PathNotAllowed($path);
-        }
-
-        return '/'.trim(str_replace('//', '/', $path), '/');
+        return $this->paths->allowed($path);
     }
 
     private function join(string $root, string $name): string
     {
-        return $this->norm(rtrim($root, '/').'/'.ltrim($name, '/'));
+        return $this->paths->child($root, $name);
     }
 }

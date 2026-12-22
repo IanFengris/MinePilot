@@ -23,7 +23,7 @@ use MinePilot\Tests\TestCase;
 $loader = require dirname(__DIR__, 3) . '/vendor/autoload.php';
 $loader->addPsr4('MinePilot\\Tests\\', __DIR__);
 $loader->addPsr4('MinePilot\\', dirname(__DIR__) . '/src');
-$loader->addPsr4('Database\\Factories\\', dirname(__DIR__) . '/database/factories');
+$loader->addPsr4('Database\\Factories\\', dirname(__DIR__) . '/database/Factories');
 
 pest()->extend(TestCase::class)->in('Unit');
 pest()->extend(FeatureTestCase::class)->in('Feature');

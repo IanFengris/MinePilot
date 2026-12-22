@@ -8,7 +8,6 @@ namespace MinePilot\Connections\OAuth;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use MinePilot\Ai\Providers\ProviderHttp;
 
 /**
  * Reads OpenAI's OpenID discovery document to find the JWKS (to verify ID tokens) and the
@@ -43,7 +42,7 @@ final class OpenIdDiscovery
     private function fetch(string $url): array
     {
         try {
-            $response = Http::timeout((int) config('minepilot.ai_timeout_seconds', ProviderHttp::DEFAULT_TIMEOUT_SECONDS))->acceptJson()->get($url);
+            $response = Http::timeout((int) config('minepilot.oauth_timeout_seconds'))->acceptJson()->get($url);
         } catch (ConnectionException) {
             throw new OAuthFailure(OAuthFailure::REASON_UNAVAILABLE);
         }

@@ -8,6 +8,7 @@ declare(strict_types=1);
 return [
     'test' => [
         'ok' => 'The connection works.',
+        'ollama_failed' => 'Could not use this server. Check the address and that Ollama is running.',
     ],
     'oauth' => [
         'failure' => [

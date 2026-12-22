@@ -13,7 +13,7 @@ use Livewire\Livewire;
 use MinePilot\Connections\Contracts\OAuthConnector;
 use MinePilot\Connections\Contracts\UrlValidator;
 use MinePilot\Connections\OAuth\ChatGptPlanConnector;
-use MinePilot\Connections\SchemeUrlValidator;
+use MinePilot\Support\Net\ResolvingUrlValidator;
 use MinePilot\Detection\Contracts\EggMappingStore;
 use MinePilot\Detection\EggMappingRegistrar;
 use MinePilot\Enums\AiPermission;
@@ -41,8 +41,7 @@ final class MinePilotServiceProvider extends ServiceProvider
 
         $this->app->bind(ServerGateway::class, PelicanServerGateway::class);
         $this->app->bind(OAuthConnector::class, ChatGptPlanConnector::class);
-        // Interim validator; MC-22 replaces it with the SafeHttp-based one.
-        $this->app->bind(UrlValidator::class, SchemeUrlValidator::class);
+        $this->app->bind(UrlValidator::class, ResolvingUrlValidator::class);
         $this->app->bind(EggMappingStore::class, EggMappingRegistrar::class);
 
         // Signature (Panel 1.0.0): registerCustomPermissions(string $name, array $permissions,

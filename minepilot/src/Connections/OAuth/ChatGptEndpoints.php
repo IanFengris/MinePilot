@@ -26,6 +26,12 @@ final class ChatGptEndpoints
     /** Placeholder client id used only for the first, registering sign-in. Never stored as the issued id. */
     public const DYNAMIC_CLIENT_ID = 'dynamic_agent_client';
 
+    /**
+     * Client ids of OTHER apps that must never be used here (plan rule 12a: only the id issued to
+     * this registration). Not exhaustive; it backs up the id_token audience check on Import.
+     */
+    public const FOREIGN_CLIENT_IDS = ['app_EMoamEEZ73f0CkXaXp7hrann'];
+
     public const AGENT_NAME = 'MinePilot';
 
     /** Must be 127.0.0.1 (never "localhost"). Nothing listens there: the user pastes the address back. */

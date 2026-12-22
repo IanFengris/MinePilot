@@ -64,7 +64,7 @@ final class DetectionRules
     {
         foreach ($this->rules as $rule) {
             foreach ($rule->fileSets as $paths) {
-                if (array_all($paths, fn (string $path): bool => $exists($path))) {
+                if ($this->allExist($paths, $exists)) {
                     return $rule->software;
                 }
             }
@@ -73,13 +73,30 @@ final class DetectionRules
         return null;
     }
 
+    /**
+     * @param list<string> $paths
+     * @param Closure(string): bool $exists
+     */
+    private function allExist(array $paths, Closure $exists): bool
+    {
+        foreach ($paths as $path) {
+            if (! $exists($path)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function byEgg(EggFacts $facts): ?ServerSoftware
     {
         $haystack = $facts->haystack();
 
         foreach ($this->rules as $rule) {
-            if (array_any($rule->eggKeywords, fn (string $word): bool => str_contains($haystack, $word))) {
-                return $rule->software;
+            foreach ($rule->eggKeywords as $word) {
+                if (str_contains($haystack, $word)) {
+                    return $rule->software;
+                }
             }
         }
 

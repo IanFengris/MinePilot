@@ -21,26 +21,30 @@ use Throwable;
 
 /**
  * The only class that talks to Wings (through Pelican's daemon repositories).
- * Every path goes through PathGuard::normalize first; daemon errors become MinePilotExceptions.
- * Never decides permissions: callers (PlanExecutor, tools) must already have checked them.
+ * Public paths are root-relative (see GatewayPaths); the leading "/" is added only for the daemon call.
+ * Every path goes through PathGuard::assertAllowed and every name is validated before it is sent.
+ * Daemon errors become MinePilotExceptions. Never decides permissions: callers must already have checked them.
  */
 final class PelicanServerGateway implements ServerGateway
 {
     private const MS_PER_SECOND = 1000;
 
+    private readonly GatewayPaths $paths;
+
     public function __construct(
         private readonly DaemonRepositories $repositories,
         private readonly DaemonErrorMapper $errors,
         private readonly PelicanBackupGateway $backups,
-        private readonly PathGuard $guard,
+        PathGuard $guard,
     ) {
+        $this->paths = new GatewayPaths($guard);
     }
 
     public function readFile(Server $s, string $path): string
     {
-        $path = $this->path($path);
+        $rel = $this->paths->allowed($path);
         $limit = (int) config('minepilot.max_file_read_bytes');
-        $entry = $this->find($s, $path) ?? throw new GatewayFailure('not_found');
+        $entry = $this->find($s, $rel) ?? throw new GatewayFailure('not_found');
 
         if ($entry->isDir) {
             throw new GatewayFailure('is_directory');
@@ -50,25 +54,29 @@ final class PelicanServerGateway implements ServerGateway
         }
 
         // The limit is passed on too, so a file that grew meanwhile still aborts early.
-        return $this->errors->run(fn (): string => $this->repositories->files($s)->getContent($path, $limit));
+        return $this->errors->run(
+            fn (): string => $this->repositories->files($s)->getContent($this->paths->daemon($rel), $limit),
+            $entry->size,
+            $limit,
+        );
     }
 
     public function listDirectory(Server $s, string $path): array
     {
-        $path = $this->path($path);
-        $raw = $this->errors->run(fn (): array => $this->repositories->files($s)->getDirectory($path));
+        $rel = $this->paths->allowed($path);
+        $raw = $this->errors->run(fn (): array => $this->repositories->files($s)->getDirectory($this->paths->daemon($rel)));
         if (isset($raw['error'])) {
             throw new GatewayFailure('not_found');
         }
 
-        return array_values(array_map(fn (array $e): FileEntry => $this->toEntry($path, $e), $raw));
+        return array_values(array_map(fn (array $e): FileEntry => $this->toEntry($rel, $e), $raw));
     }
 
     public function fileExists(Server $s, string $path): bool
     {
-        $path = $this->path($path);
+        $rel = $this->paths->allowed($path);
         try {
-            return $path === '/' || $this->find($s, $path) !== null;
+            return $rel === '' || $this->find($s, $rel) !== null;
         } catch (GatewayFailure $e) {
             // A missing parent folder simply means the file does not exist.
             if ($e->reason === 'not_found') {
@@ -100,48 +108,49 @@ final class PelicanServerGateway implements ServerGateway
 
     public function writeFile(Server $s, string $path, string $content): void
     {
-        $path = $this->path($path);
-        $this->errors->run(fn () => $this->repositories->files($s)->putContent($path, $content));
+        $daemonPath = $this->paths->daemon($this->paths->allowed($path));
+        $this->errors->run(fn () => $this->repositories->files($s)->putContent($daemonPath, $content));
     }
 
     public function createDirectory(Server $s, string $parent, string $name): void
     {
-        $parent = $this->path($parent);
-        $this->path($this->join($parent, $name));
+        $parentRel = $this->paths->allowed($parent);
+        $this->paths->child($parentRel, $name);
         // Pelican argument order is (name, path).
-        $this->errors->run(fn () => $this->repositories->files($s)->createDirectory($name, $parent));
+        $this->errors->run(fn () => $this->repositories->files($s)->createDirectory($name, $this->paths->daemon($parentRel)));
     }
 
     public function deleteFiles(Server $s, string $root, array $names): void
     {
-        $root = $this->path($root);
+        $rootRel = $this->paths->allowed($root);
+        $names = array_values($names);
         foreach ($names as $name) {
-            $this->path($this->join($root, $name));
+            $this->paths->child($rootRel, $name);
         }
-        $this->errors->run(fn () => $this->repositories->files($s)->deleteFiles($root, array_values($names)));
+        $this->errors->run(fn () => $this->repositories->files($s)->deleteFiles($this->paths->daemon($rootRel), $names));
     }
 
     public function renameFile(Server $s, string $root, string $from, string $to): void
     {
-        $root = $this->path($root);
-        $this->path($this->join($root, $from));
-        $this->path($this->join($root, $to));
-        $this->errors->run(fn () => $this->repositories->files($s)->renameFiles($root, [['from' => $from, 'to' => $to]]));
+        $rootRel = $this->paths->allowed($root);
+        $this->paths->child($rootRel, $from);
+        $this->paths->child($rootRel, $to);
+        $this->errors->run(fn () => $this->repositories->files($s)->renameFiles($this->paths->daemon($rootRel), [['from' => $from, 'to' => $to]]));
     }
 
     public function decompress(Server $s, string $root, string $file): void
     {
-        $root = $this->path($root);
-        $this->path($this->join($root, $file));
-        $this->errors->run(fn () => $this->repositories->files($s)->decompressFile($root, $file));
+        $rootRel = $this->paths->allowed($root);
+        $this->paths->child($rootRel, $file);
+        $this->errors->run(fn () => $this->repositories->files($s)->decompressFile($this->paths->daemon($rootRel), $file));
     }
 
     public function pullFromUrl(Server $s, string $url, string $directory, string $fileName): void
     {
         // SECURITY: the caller validated $url with SafeHttp rules; Wings fetches it itself.
-        $directory = $this->path($directory);
-        $this->path($this->join($directory, $fileName));
-        $this->errors->run(fn () => $this->repositories->files($s)->pull($url, $directory, ['filename' => $fileName, 'foreground' => true]));
+        $dirRel = $this->paths->allowed($directory);
+        $this->paths->child($dirRel, $fileName);
+        $this->errors->run(fn () => $this->repositories->files($s)->pull($url, $this->paths->daemon($dirRel), ['filename' => $fileName, 'foreground' => true]));
     }
 
     public function sendCommand(Server $s, string $command): void
@@ -165,23 +174,11 @@ final class PelicanServerGateway implements ServerGateway
         $this->backups->restore($s, $backupUuid, $actor);
     }
 
-    /** Normalises through PathGuard and returns an absolute path for the daemon. */
-    private function path(string $path): string
+    /** Finds one entry by listing its parent folder (Wings has no stat call). $rel is already normalized. */
+    private function find(Server $s, string $rel): ?FileEntry
     {
-        return '/'.ltrim($this->guard->normalize($path), '/');
-    }
-
-    private function join(string $root, string $name): string
-    {
-        return rtrim($root, '/').'/'.ltrim($name, '/');
-    }
-
-    /** Finds one entry by listing its parent folder (Wings has no stat call). */
-    private function find(Server $s, string $path): ?FileEntry
-    {
-        $parent = dirname($path);
-        $name = basename($path);
-        foreach ($this->listDirectory($s, $parent) as $entry) {
+        $name = $this->paths->basename($rel);
+        foreach ($this->listDirectory($s, $this->paths->parent($rel)) as $entry) {
             if ($entry->name === $name) {
                 return $entry;
             }
@@ -191,7 +188,7 @@ final class PelicanServerGateway implements ServerGateway
     }
 
     /** @param array<string, mixed> $e */
-    private function toEntry(string $dir, array $e): FileEntry
+    private function toEntry(string $dirRel, array $e): FileEntry
     {
         $name = (string) ($e['name'] ?? '');
         try {
@@ -200,6 +197,6 @@ final class PelicanServerGateway implements ServerGateway
             $modified = null;
         }
 
-        return new FileEntry($name, $this->join($dir, $name), (bool) ($e['directory'] ?? false), (int) ($e['size'] ?? 0), $modified);
+        return new FileEntry($name, $this->paths->listed($dirRel, $name), (bool) ($e['directory'] ?? false), (int) ($e['size'] ?? 0), $modified);
     }
 }

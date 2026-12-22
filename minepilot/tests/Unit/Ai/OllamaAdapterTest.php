@@ -11,14 +11,24 @@ use MinePilot\Ai\Dto\Message;
 use MinePilot\Ai\Dto\StopReason;
 use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Ai\Providers\OllamaAdapter;
+use MinePilot\Connections\Contracts\UrlValidator;
 use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Exceptions\ProviderError;
+use MinePilot\Support\Net\ResolvingUrlValidator;
+use MinePilot\Tests\Unit\Connections\ArrayHostResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class OllamaAdapterTest extends AdapterTestCase
 {
     private const BASE = 'http://ollama.test:11434';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // ollama.test must resolve to a public address, otherwise the use-time check refuses it.
+        $this->app->instance(UrlValidator::class, new ResolvingUrlValidator(new ArrayHostResolver(['ollama.test' => ['93.184.216.34']])));
+    }
 
     private function adapter(array $credentials = []): OllamaAdapter
     {
@@ -97,6 +107,41 @@ final class OllamaAdapterTest extends AdapterTestCase
         $this->failConnection(self::BASE.'/*');
 
         $this->assertProviderError(ProviderError::KIND_UNAVAILABLE, fn () => $this->adapter()->chat($this->chatRequest()));
+    }
+
+    public function test_a_stored_private_url_is_refused_at_use_time(): void
+    {
+        Http::fake();
+        $adapter = new OllamaAdapter($this->connection(ProviderType::Ollama, [], 'http://169.254.169.254'), $this->deps());
+
+        $this->assertProviderError(ProviderError::KIND_BAD_REQUEST, fn () => $adapter->chat($this->chatRequest()));
+        $this->assertFalse($adapter->testConnection()->ok);
+        Http::assertNothingSent();
+    }
+
+    public function test_the_probe_gives_one_generic_text_for_an_http_error(): void
+    {
+        Http::fake([self::BASE.'/*' => Http::response(['error' => 'x'], 500)]);
+
+        $this->assertSame(__('minepilot::providers.test.ollama_failed'), $this->adapter()->testConnection()->message);
+    }
+
+    public function test_the_probe_gives_the_same_text_when_the_server_is_unreachable(): void
+    {
+        $this->failConnection(self::BASE.'/*');
+
+        $this->assertSame(__('minepilot::providers.test.ollama_failed'), $this->adapter()->testConnection()->message);
+    }
+
+    public function test_redirects_are_not_followed(): void
+    {
+        Http::fake([
+            self::BASE.'/api/chat' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data']),
+            '169.254.169.254/*' => Http::response(['message' => ['content' => 'leak'], 'done_reason' => 'stop']),
+        ]);
+
+        $this->assertProviderError(ProviderError::KIND_BAD_REQUEST, fn () => $this->adapter()->chat($this->chatRequest()));
+        $this->assertCount(1, Http::recorded());
     }
 
     public function test_lists_the_models_the_user_pulled(): void

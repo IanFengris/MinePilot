@@ -10,8 +10,8 @@ use MinePilot\Exceptions\UnsafeUrl;
 
 /**
  * Decides whether a user-supplied base URL (Ollama) may be called.
- * TODO(MC-22): implement with the SafeHttp rules (DNS resolution, redirects, ports) and bind it
- * in the service provider instead of SchemeUrlValidator.
+ * Implemented by MinePilot\Support\Net\ResolvingUrlValidator (DNS resolution, numeric host forms,
+ * ports, private ranges); MC-22's SafeHttp reuses it. Call it again right before every use.
  */
 interface UrlValidator
 {

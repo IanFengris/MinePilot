@@ -8,12 +8,12 @@ namespace MinePilot\Access;
 
 use App\Models\Server;
 use App\Models\User;
+use MinePilot\Detection\MinecraftEnabledResolver;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\PowerAction;
 use MinePilot\Exceptions\AccessDenied;
 use MinePilot\Exceptions\PathNotAllowed;
 use MinePilot\Exceptions\ServerNotSupported;
-use MinePilot\Models\EggMapping;
 
 /**
  * Single place that answers "may this user do X with the AI on this server" (plan rule 9.2).
@@ -26,15 +26,13 @@ final class AccessGuard
     public function __construct(
         private readonly PermissionMap $map,
         private readonly PathGuard $paths,
+        private readonly MinecraftEnabledResolver $minecraft,
     ) {}
 
-    /** True when the server's egg has an enabled EggMapping. */
+    /** True when the server's egg has an enabled EggMapping (created from egg metadata on first use). */
     public function isMinecraft(Server $server): bool
     {
-        return EggMapping::query()
-            ->where('egg_id', $server->egg_id)
-            ->where('enabled', true)
-            ->exists();
+        return $this->minecraft->isEnabled($server);
     }
 
     /** @throws ServerNotSupported */

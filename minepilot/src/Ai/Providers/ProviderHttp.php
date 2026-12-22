@@ -26,11 +26,16 @@ final class ProviderHttp
     {
     }
 
-    /** @param array<string, string> $headers */
-    public function request(array $headers): PendingRequest
+    /**
+     * @param  array<string, string>  $headers
+     * @param  bool  $followRedirects  false for user supplied hosts (Ollama): a public URL must not bounce to an internal one
+     */
+    public function request(array $headers, bool $followRedirects = true): PendingRequest
     {
-        return Http::timeout((int) config('minepilot.ai_timeout_seconds', self::DEFAULT_TIMEOUT_SECONDS))
+        $request = Http::timeout((int) config('minepilot.ai_timeout_seconds', self::DEFAULT_TIMEOUT_SECONDS))
             ->withHeaders(array_merge(['Accept' => 'application/json'], $headers));
+
+        return $followRedirects ? $request : $request->withoutRedirecting();
     }
 
     /**
@@ -75,7 +80,8 @@ final class ProviderHttp
 
     private function checked(Response $response, bool $oauth): Response
     {
-        if ($response->failed()) {
+        // A 3xx only reaches here when redirects are disabled; it is never a usable answer.
+        if ($response->failed() || $response->redirect()) {
             throw $this->errors->fromResponse($response, $oauth);
         }
 

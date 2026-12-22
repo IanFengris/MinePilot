@@ -14,6 +14,7 @@ use Filament\Actions\Contracts\HasActions;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
+use Livewire\Attributes\Locked;
 use MinePilot\Connections\ConnectionCard;
 use MinePilot\Connections\ConnectionService;
 use MinePilot\Filament\App\Actions\ConnectionActions;
@@ -34,7 +35,14 @@ final class AiConnections extends Page implements HasActions
 
     protected string $view = 'minepilot::filament.ai-connections';
 
-    /** Sign-in address for the open ChatGPT modal. Not a secret: the PKCE verifier stays in the server cache. */
+    /**
+     * Sign-in address for the open ChatGPT modal. Not a secret (the PKCE verifier stays in the server
+     * cache) but it becomes an href, so #[Locked] stops the browser from writing it.
+     * Note: a key typed into the Connect modal lives in that modal's Livewire state until it is
+     * submitted (unavoidable with Filament forms) and is dropped when the modal closes; it is never
+     * prefilled, stored in a property of this page or rendered back.
+     */
+    #[Locked]
     public ?string $chatgptAuthUrl = null;
 
     private ConnectionService $connections;

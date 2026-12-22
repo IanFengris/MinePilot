@@ -15,13 +15,11 @@ use MinePilot\Support\CacheKeys;
 
 /**
  * The models a connection can use: the provider's live list (adapters already add tier, context and
- * capabilities from the bundled data), cached for one hour per user and provider.
+ * capabilities from the bundled data), cached (minepilot.model_cache_ttl_seconds) per user and provider.
  * A failing provider never breaks the page: the bundled list is used and not cached.
  */
 final class ModelCatalog
 {
-    public const CACHE_TTL_SECONDS = 3600;
-
     public function __construct(private readonly ProviderFactory $providers, private readonly StaticModelCatalog $static)
     {
     }
@@ -40,9 +38,21 @@ final class ModelCatalog
             return $this->static->forProvider($connection->provider);
         }
 
-        Cache::put($this->key($connection), array_map($this->toArray(...), $models), self::CACHE_TTL_SECONDS);
+        Cache::put($this->key($connection), array_map($this->toArray(...), $models), (int) config('minepilot.model_cache_ttl_seconds'));
 
         return $models;
+    }
+
+    /** True when the provider (or the bundled data, if the provider cannot be reached) lists this model id. */
+    public function offers(AiConnection $connection, string $modelId): bool
+    {
+        foreach ($this->forProvider($connection) as $model) {
+            if ($model->id === $modelId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Drops the cached list, e.g. after the user reconnects with another key or account. */

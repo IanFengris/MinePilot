@@ -49,6 +49,11 @@ class EggMappingResource extends Resource
         return false;
     }
 
+    public static function canEdit($record): bool
+    {
+        return (bool) auth()->user()?->isRootAdmin();
+    }
+
     public static function canDelete($record): bool
     {
         return false;
@@ -145,7 +150,10 @@ class EggMappingResource extends Resource
     {
         // Enabling an Unknown mapping would show the AI on non-Minecraft servers (plan section 9, rule 13).
         $eligible = $enabled ? $records->filter(fn (EggMapping $m): bool => $m->software->isSupported()) : $records;
-        $eligible->each(fn (EggMapping $m): bool => $m->update(['enabled' => $enabled]));
+        $eligible->each(function (EggMapping $m) use ($enabled): void {
+            // An admin's choice must not be replaced by later automatic detection.
+            $m->update(['enabled' => $enabled, 'detected_automatically' => false]);
+        });
 
         Notification::make()->success()
             ->title(trans($enabled ? 'minepilot::detection.notifications.enabled' : 'minepilot::detection.notifications.disabled', ['count' => $eligible->count()]))

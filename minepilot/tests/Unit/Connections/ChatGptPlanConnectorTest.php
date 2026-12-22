@@ -10,6 +10,7 @@ use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use MinePilot\Connections\OAuth\ChatGptEndpoints;
 use MinePilot\Connections\OAuth\ChatGptPlanConnector;
 use MinePilot\Connections\OAuth\OAuthFailure;
 use MinePilot\Enums\AuthType;
@@ -244,19 +245,76 @@ final class ChatGptPlanConnectorTest extends FeatureTestCase
         $this->connector()->start($this->user);
     }
 
+    /** @param array<string, mixed>|null $tokenBody */
+    private function fakeImportEndpoints(?array $tokenBody = null, ?OpenSSLAsymmetricKey $signer = null): void
+    {
+        Http::fake([
+            self::TOKEN_URL => Http::response($tokenBody ?? [
+                'access_token' => 'new-access', 'refresh_token' => 'new-refresh', 'expires_in' => 3600, 'scope' => 'chatgpt.tokens.use.direct',
+                'id_token' => $this->idToken($signer ?? $this->key, ['aud' => 'oaiapp_local']),
+            ]),
+            'auth.openai.com/.well-known/openid-configuration' => Http::response(['jwks_uri' => 'https://auth.openai.com/.well-known/jwks.json']),
+            'auth.openai.com/.well-known/jwks.json' => Http::response($this->jwks($this->key)),
+        ]);
+    }
+
     public function test_import_credentials_validates_by_refreshing_with_the_given_client_id(): void
     {
-        Http::fake([self::TOKEN_URL => Http::response(['access_token' => 'new-access', 'refresh_token' => 'new-refresh', 'expires_in' => 3600, 'scope' => 'chatgpt.tokens.use.direct'])]);
+        $this->fakeImportEndpoints();
 
         $connection = $this->connector()->importCredentials($this->user, [
-            'client_id' => 'oaiapp_local', 'access_token' => 'old', 'refresh_token' => 'old-refresh', 'id_token' => $this->idToken($this->key),
+            'client_id' => 'oaiapp_local', 'access_token' => 'old', 'refresh_token' => 'old-refresh', 'id_token' => 'pasted-token-is-ignored',
         ]);
 
         $this->assertSame('oaiapp_local', $connection->credentials['client_id']);
         $this->assertSame('new-refresh', $connection->credentials['refresh_token']);
-        $this->assertSame('me@example.com', $connection->credentials['email']);
+        $this->assertSame('me@example.com', $connection->credentials['email']); // from the VERIFIED refreshed id token
         $form = Http::recorded()[0][0]->data();
         $this->assertSame(['refresh_token', 'oaiapp_local', 'old-refresh'], [$form['grant_type'], $form['client_id'], $form['refresh_token']]);
+    }
+
+    public function test_import_refuses_an_id_token_that_does_not_verify(): void
+    {
+        $this->fakeImportEndpoints(signer: $this->newKey()); // signed by someone else
+
+        try {
+            $this->connector()->importCredentials($this->user, ['client_id' => 'oaiapp_local', 'access_token' => 'a', 'refresh_token' => 'r']);
+            $this->fail('An unverifiable id token must stop the import.');
+        } catch (OAuthFailure $e) {
+            $this->assertSame(OAuthFailure::REASON_ID_TOKEN_INVALID, $e->reason);
+        }
+        $this->assertSame(0, AiConnection::query()->count());
+    }
+
+    public function test_import_refuses_another_apps_client_id_without_any_http_call(): void
+    {
+        Http::fake();
+
+        try {
+            $this->connector()->importCredentials($this->user, ['client_id' => ChatGptEndpoints::FOREIGN_CLIENT_IDS[0], 'access_token' => 'a', 'refresh_token' => 'r']);
+            $this->fail('A foreign client id must be refused.');
+        } catch (OAuthFailure $e) {
+            $this->assertSame(OAuthFailure::REASON_INVALID_CREDENTIALS, $e->reason);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_import_can_be_pinned_to_a_client_id_pattern(): void
+    {
+        config()->set('minepilot.chatgpt_import_client_id_pattern', '/^oaiapp_[a-z]+$/');
+        Http::fake();
+
+        $this->expectExceptionObject(new OAuthFailure(OAuthFailure::REASON_INVALID_CREDENTIALS));
+        $this->connector()->importCredentials($this->user, ['client_id' => 'something-else', 'access_token' => 'a', 'refresh_token' => 'r']);
+    }
+
+    public function test_a_second_submit_of_the_same_address_cannot_reuse_the_code(): void
+    {
+        $address = $this->pastedAddress();
+        $this->connector()->completeFromPastedUrl($this->user, $address);
+
+        $this->expectExceptionObject(new OAuthFailure(OAuthFailure::REASON_NO_PENDING));
+        $this->connector()->completeFromPastedUrl($this->user, $address);
     }
 
     public function test_import_rejects_incomplete_or_dead_credentials(): void

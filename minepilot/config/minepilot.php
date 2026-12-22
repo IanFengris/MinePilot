@@ -102,6 +102,35 @@ return [
     // Admin switch: "Sign in with ChatGPT" subscription login (plan section 7a, R4a).
     'chatgpt_plan_login' => (bool) env('MINEPILOT_CHATGPT_PLAN_LOGIN', true),
 
+    // Ports an Ollama base URL may use. Ignored (any port) when allow_private_ollama is on.
+    'ollama_allowed_ports' => [80, 443, 8080, 8443, 11434],
+
+    // Timeout (seconds) for calls to OpenAI's token, revoke and discovery endpoints.
+    // Must stay well below the refresh lock time so a slow call cannot outlive its lock.
+    'oauth_timeout_seconds' => 15,
+
+    // Refresh the ChatGPT access token when it expires in less than this many seconds.
+    'oauth_refresh_margin_seconds' => 300,
+
+    // The token refresh lock is held for oauth_timeout_seconds + this buffer (seconds).
+    'oauth_refresh_lock_buffer_seconds' => 15,
+
+    // How long (seconds) a job waits for another job's token refresh before giving up.
+    'oauth_refresh_wait_seconds' => 20,
+
+    // How long (seconds) a started "Sign in with ChatGPT" attempt stays valid.
+    'oauth_pending_ttl_seconds' => 600,
+
+    // Random bytes behind the OAuth state and nonce values (hex encoded, so twice as long).
+    'oauth_random_bytes' => 16,
+
+    // Optional regex the client_id of "Import credentials" must match (empty = no check).
+    // Use it to pin the format of ids your own sign-ins received.
+    'chatgpt_import_client_id_pattern' => '',
+
+    // Seconds a provider's model list is cached per user and provider.
+    'model_cache_ttl_seconds' => 3600,
+
     // Wings version shown in the "recommended" banner when a node runs older (R18).
     'recommended_wings_version' => '1.0.0',
 ];

@@ -27,6 +27,25 @@ final class IdTokenVerifier
      */
     public function verify(string $idToken, array $jwks, string $clientId, string $nonce): VerifiedIdentity
     {
+        return $this->check($idToken, $jwks, $clientId, $nonce);
+    }
+
+    /**
+     * Same checks without a nonce, for tokens that were not requested by this server (Import credentials,
+     * where the token comes from a refresh response). Signature, issuer, audience and expiry still apply.
+     *
+     * @param  array<string, mixed>  $jwks
+     *
+     * @throws OAuthFailure REASON_ID_TOKEN_INVALID on any problem
+     */
+    public function verifyWithoutNonce(string $idToken, array $jwks, string $clientId): VerifiedIdentity
+    {
+        return $this->check($idToken, $jwks, $clientId, null);
+    }
+
+    /** @param array<string, mixed> $jwks */
+    private function check(string $idToken, array $jwks, string $clientId, ?string $nonce): VerifiedIdentity
+    {
         try {
             $claims = (array) JWT::decode($idToken, JWK::parseKeySet($jwks, self::ALGORITHM)); // checks signature, exp and nbf
         } catch (Throwable) { // any library error (bad signature, expired, malformed, unknown key) means "invalid"
@@ -37,7 +56,7 @@ final class IdTokenVerifier
         $subject = $claims['sub'] ?? '';
         $valid = ($claims['iss'] ?? null) === ChatGptEndpoints::ISSUER
             && in_array($clientId, $audience, true)
-            && $nonce !== '' && hash_equals($nonce, (string) ($claims['nonce'] ?? ''))
+            && ($nonce === null || ($nonce !== '' && hash_equals($nonce, (string) ($claims['nonce'] ?? ''))))
             && is_string($subject) && $subject !== '';
         if (! $valid) {
             throw new OAuthFailure(OAuthFailure::REASON_ID_TOKEN_INVALID);
@@ -47,8 +66,8 @@ final class IdTokenVerifier
     }
 
     /**
-     * Reads the claims WITHOUT verifying anything. Only for display data (the email) of a token that
-     * arrives through "Import credentials"; never use it to make a trust decision.
+     * Reads the claims WITHOUT verifying anything. Not used for stored data any more (Import verifies
+     * the token); never use it to make a trust decision.
      *
      * @return array<string, mixed>
      */

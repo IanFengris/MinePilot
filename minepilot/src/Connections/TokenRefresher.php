@@ -24,13 +24,6 @@ use MinePilot\Support\Clock;
  */
 final class TokenRefresher
 {
-    /** Refresh when the access token expires in less than this many seconds (5 minutes). */
-    public const REFRESH_MARGIN_SECONDS = 300;
-
-    /** How long the lock may be held, and how long a waiting job waits for it. */
-    private const LOCK_SECONDS = 30;
-    private const LOCK_WAIT_SECONDS = 20;
-
     public function __construct(private readonly OAuthTokenClient $client, private readonly Clock $clock)
     {
     }
@@ -45,7 +38,7 @@ final class TokenRefresher
         $credentials = OAuthCredentials::fromConnection($connection);
         $this->assertUsable($credentials);
 
-        if (! $credentials->isExpiring($this->clock->timestamp(), self::REFRESH_MARGIN_SECONDS)) {
+        if (! $credentials->isExpiring($this->clock->timestamp(), $this->marginSeconds())) {
             return $credentials->accessToken;
         }
 
@@ -56,8 +49,8 @@ final class TokenRefresher
     private function refreshLocked(AiConnection $connection): OAuthCredentials
     {
         try {
-            return Cache::lock(CacheKeys::tokenRefresh((int) $connection->id), self::LOCK_SECONDS)
-                ->block(self::LOCK_WAIT_SECONDS, fn (): OAuthCredentials => $this->refreshIfStillNeeded($connection));
+            return Cache::lock(CacheKeys::tokenRefresh((int) $connection->id), $this->lockSeconds())
+                ->block((int) config('minepilot.oauth_refresh_wait_seconds'), fn (): OAuthCredentials => $this->refreshIfStillNeeded($connection));
         } catch (LockTimeoutException) {
             throw new ProviderError(ProviderError::KIND_UNAVAILABLE, 'Token refresh is busy');
         }
@@ -69,7 +62,7 @@ final class TokenRefresher
         $credentials = OAuthCredentials::fromConnection($connection);
         $this->assertUsable($credentials);
 
-        if (! $credentials->isExpiring($this->clock->timestamp(), self::REFRESH_MARGIN_SECONDS)) {
+        if (! $credentials->isExpiring($this->clock->timestamp(), $this->marginSeconds())) {
             return $credentials;
         }
 
@@ -88,7 +81,8 @@ final class TokenRefresher
 
     private function handleFailure(AiConnection $connection, OAuthCredentials $credentials, OAuthFailure $failure): ProviderError
     {
-        if ($failure->reason === OAuthFailure::REASON_REFRESH_REJECTED) {
+        // invalid_client: the registration is gone, which also needs a new sign-in.
+        if (in_array($failure->reason, [OAuthFailure::REASON_REFRESH_REJECTED, OAuthFailure::REASON_INVALID_CLIENT], true)) {
             $connection->forceFill(['credentials' => $credentials->markedForReauth()->toArray()])->save();
 
             return new ProviderError(ProviderError::KIND_REAUTH_REQUIRED, 'Refresh token rejected');
@@ -99,6 +93,34 @@ final class TokenRefresher
             $failure->reason === OAuthFailure::REASON_UNAVAILABLE ? ProviderError::KIND_UNAVAILABLE : ProviderError::KIND_AUTH,
             'Token refresh failed: '.$failure->reason,
         );
+    }
+
+    /**
+     * Flags a stored sign-in as expired (the card then asks the user to reconnect). Used when a call
+     * with a still-valid-looking access token answers 401. Re-reads the row first so freshly rotated
+     * tokens are not overwritten with a stale copy.
+     */
+    public function markNeedsReauth(AiConnection $connection): void
+    {
+        if (! $connection->exists) {
+            return;
+        }
+        $connection->refresh();
+        $credentials = OAuthCredentials::fromConnection($connection);
+        if (! $credentials->needsReauth) {
+            $connection->forceFill(['credentials' => $credentials->markedForReauth()->toArray()])->save();
+        }
+    }
+
+    /** The lock must outlive the longest HTTP call it protects, otherwise a second job could start. */
+    private function lockSeconds(): int
+    {
+        return (int) config('minepilot.oauth_timeout_seconds') + (int) config('minepilot.oauth_refresh_lock_buffer_seconds');
+    }
+
+    private function marginSeconds(): int
+    {
+        return (int) config('minepilot.oauth_refresh_margin_seconds');
     }
 
     private function assertUsable(OAuthCredentials $credentials): void

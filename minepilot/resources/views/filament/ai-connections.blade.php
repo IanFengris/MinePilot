@@ -1,3 +1,4 @@
+{{-- MinePilot — AI assistant for Minecraft servers on Pelican Panel. Copyright (C) 2026 IanFengris. GPL-3.0-only with additional terms; see LICENSE and NOTICE. --}}
 {{-- AI Connections page (MC-03). Shows masked hints only; credentials never reach this view. --}}
 <x-filament-panels::page>
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -34,6 +35,10 @@
                     @if ($card->defaultModel)
                         <p class="text-sm text-gray-500">{{ __('minepilot::connections.fields.default_model') }}: {{ $card->defaultModel }}</p>
                     @endif
+                @endif
+
+                @if ($card->needsReauth)
+                    <p class="mt-2 text-sm text-danger-600">{{ __('minepilot::connections.reauth') }}</p>
                 @endif
 
                 @if ($provider === \MinePilot\Enums\ProviderType::Anthropic)

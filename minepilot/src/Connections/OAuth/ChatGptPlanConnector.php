@@ -25,15 +25,12 @@ use MinePilot\Support\Clock;
  */
 final class ChatGptPlanConnector implements OAuthConnector
 {
-    /** The pending sign-in (verifier, state, nonce) lives this long. */
-    private const PENDING_TTL_SECONDS = 600;
-    private const RANDOM_BYTES = 16;
-
     public function __construct(
         private readonly HostIdProvider $hosts,
         private readonly OAuthTokenClient $client,
         private readonly OpenIdDiscovery $discovery,
         private readonly IdTokenVerifier $verifier,
+        private readonly CredentialImporter $importer,
         private readonly Clock $clock,
     ) {
     }
@@ -42,28 +39,23 @@ final class ChatGptPlanConnector implements OAuthConnector
     {
         $this->assertEnabled();
         $pkce = PkcePair::generate();
-        $state = bin2hex(random_bytes(self::RANDOM_BYTES));
-        $nonce = bin2hex(random_bytes(self::RANDOM_BYTES));
-        $hostId = $this->hosts->hostIdFor($user);
+        $bytes = (int) config('minepilot.oauth_random_bytes');
+        $pending = new PendingSignIn($pkce->verifier, bin2hex(random_bytes($bytes)), bin2hex(random_bytes($bytes)), $this->hosts->hostIdFor($user));
 
-        Cache::put(
-            CacheKeys::oauthPending($user->id),
-            ['verifier' => $pkce->verifier, 'state' => $state, 'nonce' => $nonce, 'host_id' => $hostId],
-            self::PENDING_TTL_SECONDS,
-        );
+        Cache::put(CacheKeys::oauthPending($user->id), $pending->toArray(), (int) config('minepilot.oauth_pending_ttl_seconds'));
 
         return ChatGptEndpoints::AUTHORIZE.'?'.http_build_query([
             'response_type' => 'code',
             'client_id' => ChatGptEndpoints::DYNAMIC_CLIENT_ID,
             'agent_name_hint' => ChatGptEndpoints::AGENT_NAME,
-            'ext_agent_host_id' => $hostId,
+            'ext_agent_host_id' => $pending->hostId,
             'redirect_uri' => ChatGptEndpoints::REDIRECT_URI,
             'scope' => ChatGptEndpoints::SCOPES,
             'resource' => ChatGptEndpoints::RESOURCE,
             'code_challenge' => $pkce->challenge,
             'code_challenge_method' => 'S256',
-            'state' => $state,
-            'nonce' => $nonce,
+            'state' => $pending->state,
+            'nonce' => $pending->nonce,
         ], '', '&', PHP_QUERY_RFC3986);
     }
 
@@ -71,14 +63,7 @@ final class ChatGptPlanConnector implements OAuthConnector
     {
         $this->assertEnabled();
         $params = $this->callbackParameters($pastedUrl);
-        $pending = Cache::get(CacheKeys::oauthPending($user->id));
-        if (! is_array($pending)) {
-            throw new OAuthFailure(OAuthFailure::REASON_NO_PENDING);
-        }
-        if (! hash_equals((string) $pending['state'], (string) ($params['state'] ?? ''))) {
-            throw new OAuthFailure(OAuthFailure::REASON_STATE_MISMATCH); // the pending entry stays so the user can paste again
-        }
-        Cache::forget(CacheKeys::oauthPending($user->id)); // an authorization code can be used once
+        $pending = $this->takePending($user, (string) ($params['state'] ?? ''));
 
         if (($params['error'] ?? '') !== '') {
             throw new OAuthFailure(OAuthFailure::REASON_ACCESS_DENIED);
@@ -88,51 +73,56 @@ final class ChatGptPlanConnector implements OAuthConnector
             throw new OAuthFailure(OAuthFailure::REASON_CLIENT_ID_MISSING);
         }
 
-        $tokens = $this->client->exchangeCode($clientId, (string) $params['code'], (string) $pending['verifier']);
-        $scopes = $tokens->scopes !== [] ? $tokens->scopes : TokenSet::splitScopes($params['scope'] ?? '');
-        if (! in_array(ChatGptEndpoints::SCOPE_TOKEN_USE, $scopes, true) || $tokens->refreshToken === null || $tokens->idToken === null) {
-            throw new OAuthFailure(OAuthFailure::REASON_SCOPE_MISSING); // an ID token alone does not allow plan usage
-        }
-
-        $identity = $this->verifier->verify($tokens->idToken, $this->discovery->jwks(), $clientId, (string) $pending['nonce']);
+        $tokens = $this->client->exchangeCode($clientId, (string) $params['code'], $pending->verifier);
+        $scopes = $this->grantedScopes($tokens, $params['scope'] ?? '');
+        $identity = $this->verifier->verify((string) $tokens->idToken, $this->discovery->jwks(), $clientId, $pending->nonce);
 
         return $this->save($user, new OAuthCredentials(
-            $clientId, $tokens->accessToken, $tokens->refreshToken, $tokens->idToken,
+            $clientId, $tokens->accessToken, (string) $tokens->refreshToken, $tokens->idToken,
             $this->clock->timestamp() + $tokens->expiresIn, $identity->email, $identity->subject,
-            $scopes, (string) $pending['host_id'],
+            $scopes, $pending->hostId,
         ));
     }
 
     public function importCredentials(User $user, array $credentials): AiConnection
     {
         $this->assertEnabled();
-        $clientId = (string) ($credentials['client_id'] ?? '');
-        $refresh = (string) ($credentials['refresh_token'] ?? '');
-        if ($clientId === '' || $clientId === ChatGptEndpoints::DYNAMIC_CLIENT_ID || $refresh === '' || ($credentials['access_token'] ?? '') === '') {
-            throw new OAuthFailure(OAuthFailure::REASON_INVALID_CREDENTIALS);
+
+        return $this->save($user, $this->importer->import($user, $credentials));
+    }
+
+    /**
+     * Checks the state, then consumes the pending sign-in atomically (Cache::pull): a double submit
+     * gets "no pending" instead of using one authorization code twice. A wrong state keeps the entry
+     * so the user can paste the right address.
+     */
+    private function takePending(User $user, string $state): PendingSignIn
+    {
+        $peek = PendingSignIn::fromCache(Cache::get(CacheKeys::oauthPending($user->id)));
+        if ($peek === null) {
+            throw new OAuthFailure(OAuthFailure::REASON_NO_PENDING);
+        }
+        if (! hash_equals($peek->state, $state)) {
+            throw new OAuthFailure(OAuthFailure::REASON_STATE_MISMATCH);
         }
 
-        // Refreshing proves the pair is valid and gives this server its own rotated tokens, as OpenAI's
-        // self-hosted guide intends ("the VM handles later refreshes").
-        try {
-            $tokens = $this->client->refresh($clientId, $refresh);
-        } catch (OAuthFailure) {
-            throw new OAuthFailure(OAuthFailure::REASON_INVALID_CREDENTIALS);
-        }
-        if ($tokens->scopes !== [] && ! in_array(ChatGptEndpoints::SCOPE_TOKEN_USE, $tokens->scopes, true)) {
+        return PendingSignIn::fromCache(Cache::pull(CacheKeys::oauthPending($user->id)))
+            ?? throw new OAuthFailure(OAuthFailure::REASON_NO_PENDING);
+    }
+
+    /**
+     * An ID token alone does not allow plan usage: the plan scope, a refresh token and an ID token are required.
+     *
+     * @return list<string>
+     */
+    private function grantedScopes(TokenSet $tokens, string $scopeParameter): array
+    {
+        $scopes = $tokens->scopes !== [] ? $tokens->scopes : TokenSet::splitScopes($scopeParameter);
+        if (! in_array(ChatGptEndpoints::SCOPE_TOKEN_USE, $scopes, true) || $tokens->refreshToken === null || $tokens->idToken === null) {
             throw new OAuthFailure(OAuthFailure::REASON_SCOPE_MISSING);
         }
 
-        $idToken = $tokens->idToken ?? (isset($credentials['id_token']) ? (string) $credentials['id_token'] : null);
-        $claims = $idToken === null ? [] : $this->verifier->unverifiedClaims($idToken); // display data only
-
-        return $this->save($user, new OAuthCredentials(
-            $clientId, $tokens->accessToken, $tokens->refreshToken ?? $refresh, $idToken,
-            $this->clock->timestamp() + $tokens->expiresIn,
-            isset($claims['email']) ? (string) $claims['email'] : null,
-            isset($claims['sub']) ? (string) $claims['sub'] : null,
-            $tokens->scopes, $this->hosts->hostIdFor($user),
-        ));
+        return $scopes;
     }
 
     public function disconnect(AiConnection $connection): void

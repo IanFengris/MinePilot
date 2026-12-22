@@ -23,6 +23,11 @@ final class InMemoryEggMappingStore implements EggMappingStore
 
     public function createIfMissing(int $eggId, ServerSoftware $software): EggMapping
     {
+        $existing = $this->mappings[$eggId] ?? null;
+        if ($existing !== null && $existing->detected_automatically && $existing->software === ServerSoftware::Unknown && $software !== ServerSoftware::Unknown) {
+            return $this->mappings[$eggId] = DetectionFixtures::mapping($eggId, $software, $software->isSupported(), true);
+        }
+
         return $this->mappings[$eggId] ??= DetectionFixtures::mapping($eggId, $software, $software->isSupported(), true);
     }
 }

@@ -7,14 +7,12 @@ declare(strict_types=1);
 namespace MinePilot\Detection;
 
 use App\Models\Server;
-use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use MinePilot\Detection\Contracts\EggMappingStore;
 use MinePilot\Detection\Dto\DetectedServer;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Support\CacheKeys;
-use Throwable;
 
 /**
  * Recognises which Minecraft software a server runs. Reads files through the ServerGateway as the
@@ -50,8 +48,15 @@ final class MinecraftDetector
             fn (): array => $this->build($server)->toArray(),
         );
 
+        $detected = DetectedServer::fromArray($data);
+
+        // Outside the cache so a deleted mapping is recreated and an automatic Unknown one is upgraded.
+        if ($server->egg_id !== null) {
+            $this->mappings->createIfMissing((int) $server->egg_id, $detected->software);
+        }
+
         // Applied after the cache so an admin's edit takes effect at once.
-        $result = $this->applyAdminMapping($server, DetectedServer::fromArray($data));
+        $result = $this->applyAdminMapping($server, $detected);
 
         return $callerMayReadFiles ? $result : $result->withoutPrivateData();
     }
@@ -65,15 +70,19 @@ final class MinecraftDetector
     private function build(Server $server): DetectedServer
     {
         $facts = $this->metadata->facts($server);
-        $software = $this->rules->match($facts, $this->fileProbe($server));
+        $probe = new DirectoryProbe($this->gateway, $server);
+        $software = $this->rules->match($facts, fn (string $path): bool => $probe->exists($path));
 
-        if ($facts->eggId !== null) {
-            $this->mappings->createIfMissing($facts->eggId, $software);
-        }
-
-        $values = $this->properties->read($server);
-        $fileVersion = $this->versions->fromVersionHistory($server) ?? $this->properties->version($values);
+        // Only read files that the one-time listings showed to exist.
+        $values = $probe->exists(DetectionRules::SERVER_PROPERTIES) ? $this->properties->read($server) : [];
+        $history = $probe->exists(DetectionRules::VERSION_HISTORY) ? $this->versions->fromVersionHistory($server) : null;
+        $fileVersion = $history ?? $this->properties->version($values);
         $publicVersion = $this->metadata->versionFromVariables($server);
+
+        if ($probe->failures() > 0) {
+            // Detection must keep working without file access; one line per run, ids only (plan 2.5).
+            Log::channel(config('minepilot.log_channel'))->info('minepilot detection could not list some folders', ['server_id' => $server->id, 'folders' => $probe->failures()]);
+        }
 
         return new DetectedServer(
             $software,
@@ -92,27 +101,5 @@ final class MinecraftDetector
         return $mapping !== null && ! $mapping->detected_automatically
             ? $detected->withSoftware($mapping->software, $mapping->edition)
             : $detected;
-    }
-
-    /** @return Closure(string): bool */
-    private function fileProbe(Server $server): Closure
-    {
-        $known = [];
-
-        return function (string $path) use ($server, &$known): bool {
-            return $known[$path] ??= $this->exists($server, $path);
-        };
-    }
-
-    private function exists(Server $server, string $path): bool
-    {
-        try {
-            return $this->gateway->fileExists($server, '/'.$path);
-        } catch (Throwable $e) {
-            // Detection must keep working without file access; log ids only (plan 2.5).
-            Log::channel(config('minepilot.log_channel'))->info('minepilot detection could not probe a file', ['server_id' => $server->id, 'error' => $e::class]);
-
-            return false;
-        }
     }
 }

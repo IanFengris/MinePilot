@@ -5,26 +5,32 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use MinePilot\Ai\ProviderFactory;
 use MinePilot\Connections\ConnectionCard;
 use MinePilot\Connections\ConnectionService;
 use MinePilot\Connections\ConnectionStatus;
 use MinePilot\Connections\InvalidConnectionInput;
-use MinePilot\Connections\SchemeUrlValidator;
+use MinePilot\Connections\Contracts\OAuthConnector;
+use MinePilot\Connections\Contracts\UrlValidator;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Exceptions\AccessDenied;
 use MinePilot\Exceptions\UnsafeUrl;
 use MinePilot\Models\AiConnection;
+use MinePilot\Support\Net\ResolvingUrlValidator;
 use MinePilot\Tests\Fakes\FakeOAuthConnector;
+use MinePilot\Tests\Unit\Connections\ArrayHostResolver;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use MinePilot\Support\CacheKeys;
 
 const SECRET_KEY = 'sk-super-secret-value-0123456789abcd';
 
 function makeService(?FakeOAuthConnector $oauth = null): ConnectionService
 {
-    // ProviderFactory is only needed by test(); skip its constructor.
-    $factory = (new ReflectionClass(ProviderFactory::class))->newInstanceWithoutConstructor();
+    app()->instance(OAuthConnector::class, $oauth ?? new FakeOAuthConnector());
+    app()->instance(UrlValidator::class, new ResolvingUrlValidator(new ArrayHostResolver(['ollama.test' => ['93.184.216.34']])));
+    Http::fake(['*' => Http::response([], 500)]); // providers unreachable: the bundled model lists are used
 
-    return new ConnectionService($factory, new SchemeUrlValidator(), $oauth ?? new FakeOAuthConnector());
+    return app(ConnectionService::class);
 }
 
 test('test_api_key_is_never_shown_back', function () {
@@ -75,10 +81,34 @@ test('test_set_default_keeps_a_single_default_and_stores_model', function () {
     $service->connectWithApiKey($user, ProviderType::OpenAi, SECRET_KEY);
     $service->connectWithApiKey($user, ProviderType::Gemini, 'gemini-key-123456');
 
-    $service->setDefault($user, ProviderType::Gemini, 'gemini-pro');
+    $service->setDefault($user, ProviderType::Gemini, 'gemini-3.8-flash');
 
     expect(AiConnection::query()->where('is_default', true)->count())->toBe(1)
-        ->and($service->defaultFor($user)->default_model)->toBe('gemini-pro');
+        ->and($service->defaultFor($user)->default_model)->toBe('gemini-3.8-flash');
+});
+
+test('test_set_default_rejects_a_model_the_catalog_does_not_know', function () {
+    $user = User::factory()->create();
+    $service = makeService();
+    $service->connectWithApiKey($user, ProviderType::Gemini, 'gemini-key-123456');
+
+    expect(fn () => $service->setDefault($user, ProviderType::Gemini, 'made-up-model'))->toThrow(InvalidConnectionInput::class)
+        ->and($service->defaultFor($user)->default_model)->toBeNull();
+});
+
+test('test_reconnect_and_disconnect_drop_the_cached_model_list', function () {
+    $user = User::factory()->create();
+    $service = makeService();
+    $key = CacheKeys::models($user->id, ProviderType::Gemini->value);
+
+    $service->connectWithApiKey($user, ProviderType::Gemini, 'gemini-key-123456');
+    Cache::put($key, [], 3600);
+    $service->connectWithApiKey($user, ProviderType::Gemini, 'gemini-key-other-00');
+    expect(Cache::has($key))->toBeFalse();
+
+    Cache::put($key, [], 3600);
+    $service->disconnect($user, ProviderType::Gemini);
+    expect(Cache::has($key))->toBeFalse();
 });
 
 test('test_reconnect_replaces_key_without_duplicating_row', function () {
@@ -105,7 +135,8 @@ test('test_ollama_needs_http_url_and_respects_private_setting', function () {
 
     expect(fn () => $service->connectWithApiKey($user, ProviderType::Ollama, '', 'ftp://example.com'))->toThrow(UnsafeUrl::class)
         ->and(fn () => $service->connectWithApiKey($user, ProviderType::Ollama, '', null))->toThrow(InvalidConnectionInput::class)
-        ->and(fn () => $service->connectWithApiKey($user, ProviderType::Ollama, '', 'http://127.0.0.1:11434'))->toThrow(UnsafeUrl::class);
+        ->and(fn () => $service->connectWithApiKey($user, ProviderType::Ollama, '', 'http://127.0.0.1:11434'))->toThrow(UnsafeUrl::class)
+        ->and(fn () => $service->connectWithApiKey($user, ProviderType::Ollama, '', 'http://2130706433/'))->toThrow(UnsafeUrl::class);
 
     config()->set('minepilot.allow_private_ollama', true);
     $connection = $service->connectWithApiKey($user, ProviderType::Ollama, '', 'http://127.0.0.1:11434/');

@@ -9,6 +9,7 @@ namespace MinePilot\Connections;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use MinePilot\Ai\Dto\ConnectionTestResult;
+use MinePilot\Ai\ModelCatalog;
 use MinePilot\Ai\ProviderFactory;
 use MinePilot\Connections\Contracts\OAuthConnector;
 use MinePilot\Connections\Contracts\UrlValidator;
@@ -28,6 +29,7 @@ final class ConnectionService
         private readonly ProviderFactory $providers,
         private readonly UrlValidator $urlValidator,
         private readonly OAuthConnector $oauth,
+        private readonly ModelCatalog $catalog,
     ) {
     }
 
@@ -54,6 +56,7 @@ final class ConnectionService
         ]);
         $connection->is_default = (bool) $connection->is_default || $this->defaultFor($user) === null;
         $connection->save();
+        $this->catalog->forget($connection); // a new key or URL may offer other models
 
         return $connection;
     }
@@ -86,6 +89,7 @@ final class ConnectionService
             $this->oauth->disconnect($connection);
         }
         AiConnection::query()->whereKey($connection->getKey())->delete();
+        $this->catalog->forget($connection);
 
         if ($wasDefault) {
             AiConnection::query()->where('user_id', $user->id)->orderBy('id')->first()?->forceFill(['is_default' => true])->save();
@@ -96,6 +100,9 @@ final class ConnectionService
     public function setDefault(User $user, ProviderType $provider, ?string $model = null): AiConnection
     {
         $connection = $this->requireConnection($user, $provider);
+        if ($model !== null && ! $this->catalog->offers($connection, $model)) {
+            throw new InvalidConnectionInput(InvalidConnectionInput::REASON_UNKNOWN_MODEL);
+        }
 
         DB::transaction(function () use ($user, $connection, $model): void {
             AiConnection::query()->where('user_id', $user->id)->update(['is_default' => false]);
@@ -105,6 +112,7 @@ final class ConnectionService
             }
             $connection->save();
         });
+        $this->catalog->forget($connection);
 
         return $connection;
     }

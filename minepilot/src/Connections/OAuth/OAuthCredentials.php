@@ -15,6 +15,9 @@ use MinePilot\Models\AiConnection;
  */
 final readonly class OAuthCredentials
 {
+    /** Credentials key that marks an expired sign-in. The only definition: TokenRefresher and ConnectionCard use it. */
+    public const KEY_NEEDS_REAUTH = 'needs_reauth';
+
     /** @param list<string> $scopes */
     public function __construct(
         public string $clientId,
@@ -44,8 +47,14 @@ final readonly class OAuthCredentials
             isset($data['subject']) ? (string) $data['subject'] : null,
             array_values(array_map('strval', (array) ($data['scopes'] ?? []))),
             (string) ($data['host_id'] ?? ''),
-            (bool) ($data['needs_reauth'] ?? false),
+            self::flagged($data),
         );
+    }
+
+    /** @param array<string, mixed> $data raw credentials of a connection */
+    public static function flagged(array $data): bool
+    {
+        return (bool) ($data[self::KEY_NEEDS_REAUTH] ?? false);
     }
 
     /** True when the access token expires within $marginSeconds of $now. */
@@ -93,7 +102,7 @@ final readonly class OAuthCredentials
             'subject' => $this->subject,
             'scopes' => $this->scopes,
             'host_id' => $this->hostId,
-            'needs_reauth' => $this->needsReauth,
+            self::KEY_NEEDS_REAUTH => $this->needsReauth,
         ];
     }
 }

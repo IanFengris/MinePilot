@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Connections;
 
+use MinePilot\Connections\OAuth\OAuthCredentials;
 use MinePilot\Enums\AuthType;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Models\AiConnection;
@@ -16,9 +17,6 @@ use MinePilot\Models\AiConnection;
  */
 final readonly class ConnectionCard
 {
-    /** Credential flag set by the token refresher when the sign-in expired (MC-04). */
-    public const KEY_REAUTH_REQUIRED = 'reauth_required';
-
     private const MASK = '••••';
 
     private const KEY_LAST_CHARS = 4;
@@ -30,6 +28,7 @@ final readonly class ConnectionCard
         public bool $isDefault = false,
         public ?string $defaultModel = null,
         public ?string $baseUrl = null,
+        public bool $needsReauth = false,
     ) {
     }
 
@@ -39,8 +38,9 @@ final readonly class ConnectionCard
             return new self($provider, ConnectionStatus::NotConnected);
         }
 
-        $credentials = $connection->credentials;
-        $status = empty($credentials[self::KEY_REAUTH_REQUIRED]) ? ConnectionStatus::Connected : ConnectionStatus::Error;
+        // The flag is written by TokenRefresher / ChatGptPlanAdapter (same constant); only OAuth rows carry it.
+        $needsReauth = $connection->auth_type === AuthType::OAuth && OAuthCredentials::flagged((array) $connection->credentials);
+        $status = $needsReauth ? ConnectionStatus::Error : ConnectionStatus::Connected;
 
         return new self(
             $provider,
@@ -49,6 +49,7 @@ final readonly class ConnectionCard
             (bool) $connection->is_default,
             $connection->default_model,
             $connection->base_url,
+            $needsReauth,
         );
     }
 

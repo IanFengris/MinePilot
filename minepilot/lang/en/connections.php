@@ -14,6 +14,7 @@ return [
         'connected' => 'Connected',
         'error' => 'Error',
     ],
+    'reauth' => 'Sign-in expired, please reconnect.',
     'badges' => [
         'default' => 'Default',
     ],
@@ -76,5 +77,6 @@ return [
         'missing_key' => 'Enter an API key.',
         'missing_base_url' => 'Enter the base URL of your server.',
         'not_connected' => 'This provider is not connected.',
+        'unknown_model' => 'That model is not available for this connection.',
     ],
 ];

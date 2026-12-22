@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Ai\Providers;
 
 use MinePilot\Ai\StaticModelCatalog;
+use MinePilot\Connections\Contracts\UrlValidator;
 use MinePilot\Connections\TokenRefresher;
 
 /**
@@ -25,6 +26,7 @@ final readonly class AdapterDependencies
         public ChatCompletionsMapper $chatCompletions,
         public OllamaChatMapper $ollama,
         public TokenRefresher $refresher,
+        public UrlValidator $urls,
     ) {
     }
 }

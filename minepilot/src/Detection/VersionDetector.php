@@ -23,7 +23,7 @@ final class VersionDetector
     public function fromVersionHistory(Server $server): ?string
     {
         try {
-            $json = $this->gateway->readFile($server, '/'.DetectionRules::VERSION_HISTORY);
+            $json = $this->gateway->readFile($server, DetectionRules::VERSION_HISTORY);
         } catch (Throwable) {
             return null;
         }

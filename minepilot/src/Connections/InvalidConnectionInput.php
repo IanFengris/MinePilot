@@ -15,6 +15,7 @@ final class InvalidConnectionInput extends MinePilotException
     public const REASON_MISSING_KEY = 'missing_key';
     public const REASON_MISSING_BASE_URL = 'missing_base_url';
     public const REASON_NOT_CONNECTED = 'not_connected';
+    public const REASON_UNKNOWN_MODEL = 'unknown_model';
 
     public function __construct(public readonly string $reason)
     {

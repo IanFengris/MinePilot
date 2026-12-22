@@ -8,6 +8,10 @@ namespace MinePilot\Tests\Unit\Connections;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use MinePilot\Ai\ProviderFactory;
+use MinePilot\Connections\ConnectionCard;
+use MinePilot\Connections\ConnectionStatus;
+use MinePilot\Connections\OAuth\OAuthCredentials;
 use MinePilot\Connections\TokenRefresher;
 use MinePilot\Enums\AuthType;
 use MinePilot\Enums\ProviderType;
@@ -124,5 +128,40 @@ final class TokenRefresherTest extends FeatureTestCase
         $saved = AiConnection::query()->findOrFail($connection->id)->credentials;
         $this->assertSame('refresh-old', $saved['refresh_token']);
         $this->assertFalse((bool) ($saved['needs_reauth'] ?? false));
+    }
+
+    public function test_invalid_client_also_marks_the_connection_for_reauth(): void
+    {
+        Http::fake([self::TOKEN_URL => Http::response(['error' => 'invalid_client'], 401)]);
+        $connection = $this->connection(60);
+
+        try {
+            $this->refresher()->accessToken($connection);
+            $this->fail('A vanished registration needs a new sign-in.');
+        } catch (ProviderError) {
+            // the kind is auth; the stored flag is what matters
+        }
+
+        $this->assertTrue(AiConnection::query()->findOrFail($connection->id)->credentials[OAuthCredentials::KEY_NEEDS_REAUTH]);
+    }
+
+    public function test_a_401_from_the_chat_endpoint_is_written_back_so_the_card_shows_it(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(['error' => ['message' => 'bad token']], 401)]);
+        $connection = $this->connection(3600);
+
+        $adapter = $this->app->make(ProviderFactory::class)->for($connection);
+        $this->assertFalse($adapter->testConnection()->ok);
+
+        $saved = AiConnection::query()->findOrFail($connection->id);
+        $this->assertTrue($saved->credentials[OAuthCredentials::KEY_NEEDS_REAUTH]);
+        $this->assertSame(ConnectionStatus::Error, ConnectionCard::fromConnection(ProviderType::ChatGptPlan, $saved)->status);
+        $this->assertSame('refresh-old', $saved->credentials['refresh_token']); // nothing else was changed
+    }
+
+    public function test_the_default_config_keeps_the_lock_longer_than_the_token_timeout(): void
+    {
+        $this->assertGreaterThan(0, (int) config('minepilot.oauth_refresh_lock_buffer_seconds')); // lock = timeout + buffer
+        $this->assertLessThan((int) config('minepilot.ai_timeout_seconds'), (int) config('minepilot.oauth_timeout_seconds'));
     }
 }

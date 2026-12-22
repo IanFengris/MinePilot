@@ -13,11 +13,13 @@ use MinePilot\Ai\Dto\ChatResponse;
 use MinePilot\Ai\Dto\ConnectionTestResult;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Exceptions\ProviderError;
+use MinePilot\Exceptions\UnsafeUrl;
 use MinePilot\Models\AiConnection;
 
 /**
- * A self-hosted Ollama server. The base URL is user supplied; it is validated when the connection
- * is saved (ConnectionService, UrlValidator), not here.
+ * A self-hosted Ollama server. The base URL is user supplied, so it is validated when the connection
+ * is saved AND again before every use (the admin switch or DNS may have changed since); redirects
+ * are never followed. A refusal surfaces as a ProviderError.
  *
  * API: POST {base}/api/chat (stream=false) and GET {base}/api/tags (read from the Ollama API docs
  * on 2026-12-22). An optional bearer key is sent when one is stored (reverse proxies, Ollama cloud).
@@ -60,7 +62,14 @@ final class OllamaAdapter implements ProviderAdapter
 
     public function testConnection(): ConnectionTestResult
     {
-        return $this->deps->http->probe($this->http(), $this->baseUrl.'/api/tags');
+        try {
+            $result = $this->deps->http->probe($this->http(), $this->baseUrl.'/api/tags');
+        } catch (ProviderError) { // the URL check failed
+            $result = new ConnectionTestResult(false, '');
+        }
+
+        // One generic text: different errors for refused/timeout/HTTP status would make this button a port scanner.
+        return $result->ok ? $result : new ConnectionTestResult(false, __('minepilot::providers.test.ollama_failed'));
     }
 
     public function supportsNativeWebSearch(): bool
@@ -68,8 +77,15 @@ final class OllamaAdapter implements ProviderAdapter
         return false;
     }
 
+    /** @throws ProviderError when the stored base URL is no longer allowed */
     private function http(): PendingRequest
     {
-        return $this->deps->http->request($this->apiKey === '' ? [] : ['Authorization' => 'Bearer '.$this->apiKey]);
+        try {
+            $this->deps->urls->assertSafe($this->baseUrl, (bool) config('minepilot.allow_private_ollama'));
+        } catch (UnsafeUrl) {
+            throw new ProviderError(ProviderError::KIND_BAD_REQUEST, 'Ollama base URL is not allowed');
+        }
+
+        return $this->deps->http->request($this->apiKey === '' ? [] : ['Authorization' => 'Bearer '.$this->apiKey], false);
     }
 }

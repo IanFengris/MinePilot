@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Ai\Providers;
 
+use Closure;
 use Illuminate\Http\Client\PendingRequest;
 use MinePilot\Ai\Contracts\ProviderAdapter;
 use MinePilot\Ai\Dto\ChatRequest;
@@ -42,6 +43,11 @@ final class ChatGptPlanAdapter implements ProviderAdapter
 
     public function chat(ChatRequest $request): ChatResponse
     {
+        return $this->flagging(fn (): ChatResponse => $this->send($request));
+    }
+
+    private function send(ChatRequest $request): ChatResponse
+    {
         $payload = $this->deps->responses->payload($request, false, false);
         $payload['stream'] = true;
 
@@ -51,6 +57,12 @@ final class ChatGptPlanAdapter implements ProviderAdapter
     }
 
     public function listModels(): array
+    {
+        return $this->flagging($this->fetchModels(...));
+    }
+
+    /** @return list<\MinePilot\Ai\Dto\ModelInfo> */
+    private function fetchModels(): array
     {
         try {
             $rows = (array) $this->deps->http->get($this->http(), self::BASE_URL.'/models', true)->json('models', []);
@@ -75,16 +87,40 @@ final class ChatGptPlanAdapter implements ProviderAdapter
 
     public function testConnection(): ConnectionTestResult
     {
-        try {
-            return $this->deps->http->probe($this->http(), self::BASE_URL.'/models', true);
-        } catch (ProviderError $e) { // the token refresh inside http() can fail
+        try { // not probe(): a 401 must reach flagging() so the card shows "sign in again"
+            $this->flagging(fn () => $this->deps->http->get($this->http(), self::BASE_URL.'/models', true));
+        } catch (ProviderError $e) { // also the token refresh inside http()
             return new ConnectionTestResult(false, $e->userMessage());
         }
+
+        return new ConnectionTestResult(true, __('minepilot::providers.test.ok'));
     }
 
     public function supportsNativeWebSearch(): bool
     {
         return false;
+    }
+
+    /**
+     * Runs a call and, when the answer is "sign in again" (401), stores that on the connection so the
+     * AI Connections card shows it. The error is rethrown unchanged.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T
+     */
+    private function flagging(Closure $call): mixed
+    {
+        try {
+            return $call();
+        } catch (ProviderError $error) {
+            if ($error->kind === ProviderError::KIND_REAUTH_REQUIRED) {
+                $this->deps->refresher->markNeedsReauth($this->connection);
+            }
+
+            throw $error;
+        }
     }
 
     /**

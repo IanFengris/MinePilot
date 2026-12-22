@@ -35,7 +35,7 @@ final class ServerPropertiesReader
     public function read(Server $server): array
     {
         try {
-            $content = $this->gateway->readFile($server, '/'.DetectionRules::SERVER_PROPERTIES);
+            $content = $this->gateway->readFile($server, DetectionRules::SERVER_PROPERTIES);
         } catch (Throwable) {
             return [];
         }

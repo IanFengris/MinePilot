@@ -56,7 +56,7 @@ final class DetectionFixtures
             $gateway->put($path, $path === 'server.properties' ? self::PROPERTIES : 'x');
             $parts = explode('/', $path);
             for ($i = 1; $i < count($parts); $i++) {
-                $gateway->directories['/'.implode('/', array_slice($parts, 0, $i))] = true;
+                $gateway->directories[implode('/', array_slice($parts, 0, $i))] = true;
             }
         }
 

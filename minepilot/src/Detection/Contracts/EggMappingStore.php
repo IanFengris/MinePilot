@@ -16,7 +16,8 @@ interface EggMappingStore
 
     /**
      * Creates an automatic mapping if the egg has none. Enabled only when the software is a known
-     * Minecraft software; Unknown is always disabled. Never changes an existing mapping.
+     * Minecraft software; Unknown is always disabled. An existing automatic mapping that is still
+     * Unknown is upgraded when a known software is passed. Admin-edited mappings are never changed.
      */
     public function createIfMissing(int $eggId, ServerSoftware $software): EggMapping;
 }

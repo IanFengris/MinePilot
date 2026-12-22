@@ -16,6 +16,13 @@ use MinePilot\Server\Dto\ServerResources;
 /**
  * Frozen contract (plan section 7). The ONLY access to Wings.
  * Write methods may be called only by PlanExecutor, BackupService and RollbackService.
+ *
+ * PATH CONVENTION: every path argument is ROOT-RELATIVE as produced by PathGuard::normalize, for
+ * example "plugins/a.jar" or "server.properties"; the container root is "" (never "/" in callers).
+ * Implementations normalize and assert every input through PathGuard::assertAllowed and add the
+ * leading "/" only at the daemon call. FileEntry::path values are root-relative too, so they can be
+ * passed straight back in. $root, $parent and $directory are root-relative folders; $name, $from, $to,
+ * $file and $fileName are single plain names (no "/"), otherwise PathNotAllowed is thrown.
  */
 interface ServerGateway
 {

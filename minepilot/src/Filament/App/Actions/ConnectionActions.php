@@ -16,10 +16,12 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
+use Symfony\Component\HttpFoundation\Response;
 use MinePilot\Ai\Dto\ModelInfo;
 use MinePilot\Ai\ModelCatalog;
 use MinePilot\Connections\ConnectionService;
 use MinePilot\Connections\Contracts\OAuthConnector;
+use MinePilot\Connections\OAuth\ChatGptEndpoints;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Exceptions\ProviderError;
@@ -99,7 +101,13 @@ final class ConnectionActions
             ->mountUsing(function (Schema $schema, Action $action) use ($user): void {
                 /** @var AiConnections $page */
                 $page = $action->getLivewire();
-                $page->chatgptAuthUrl = $this->oauth->start($user());
+
+                try {
+                    $page->chatgptAuthUrl = $this->oauth->start($user());
+                } catch (MinePilotException $e) { // e.g. the admin turned the login off while the page was open
+                    Notification::make()->danger()->title($e->userMessage())->send();
+                    $action->cancel();
+                }
                 $schema->fill();
             })
             ->schema(fn (AiConnections $livewire): array => [
@@ -110,7 +118,8 @@ final class ConnectionActions
                 Action::make('chatgptImportInstead')->link()->label(__('minepilot::connections.chatgpt.import_instead'))
                     ->action(fn (AiConnections $livewire) => $livewire->replaceMountedAction('chatgptImport')),
             ])
-            ->action(fn (array $data, Action $action) => $this->run($action, fn () => $this->oauth->completeFromPastedUrl($user(), (string) $data['pasted_url']), 'connected'));
+            ->action(fn (array $data, Action $action) => $this->run($action, fn () => $this->oauth->completeFromPastedUrl($user(), (string) $data['pasted_url']), 'connected'))
+            ->after(fn (AiConnections $livewire) => $livewire->chatgptAuthUrl = null);
     }
 
     /** @param Closure(): User $user */
@@ -143,10 +152,14 @@ final class ConnectionActions
         }
     }
 
-    /** @param array<string, mixed> $arguments */
+    /**
+     * SECURITY: an unknown or tampered argument is a 404, never a silent fallback to another provider.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
     private function provider(array $arguments): ProviderType
     {
-        return ProviderType::tryFrom((string) ($arguments[self::ARG_PROVIDER] ?? '')) ?? ProviderType::OpenAi;
+        return ProviderType::tryFrom((string) ($arguments[self::ARG_PROVIDER] ?? '')) ?? abort(Response::HTTP_NOT_FOUND);
     }
 
     /** @return array<string, string> */
@@ -169,7 +182,8 @@ final class ConnectionActions
 
     private function stepsHtml(string $url): HtmlString
     {
-        $link = $url === '' ? '' : '<p><a href="'.e($url).'" target="_blank" rel="noopener noreferrer" class="fi-link">'
+        // Only ever link to OpenAI's sign-in page, whatever the page state holds.
+        $link = ! str_starts_with($url, ChatGptEndpoints::AUTHORIZE.'?') ? '' : '<p><a href="'.e($url).'" target="_blank" rel="noopener noreferrer" class="fi-link">'
             .e(__('minepilot::connections.chatgpt.open_link')).'</a></p>';
 
         return new HtmlString('<p>'.e(__('minepilot::connections.chatgpt.steps')).'</p>'.$link);

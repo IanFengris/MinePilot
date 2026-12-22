@@ -38,13 +38,20 @@ final class InstalledContentScanner
     }
 
     /**
-     * @param ServerSoftware|null $software when null it is detected without file contents
+     * File names are private data: without read permission nothing is returned (the content list
+     * comes only from folder listings, never from egg metadata).
+     *
+     * @param bool $callerMayReadFiles must come from AccessGuard::canRead() (file_read plus native read)
+     * @param ServerSoftware|null $software when null it is detected from egg metadata and names only
      * @return list<InstalledContent>
      */
-    public function scan(Server $server, ?ServerSoftware $software = null): array
+    public function scan(Server $server, bool $callerMayReadFiles, ?ServerSoftware $software = null): array
     {
-        $software ??= $this->detector->detect($server, false)->software;
+        if (! $callerMayReadFiles) {
+            return [];
+        }
 
+        $software ??= $this->detector->detect($server, false)->software;
         return match ($software) {
             ServerSoftware::Paper, ServerSoftware::Spigot, ServerSoftware::Purpur, ServerSoftware::Velocity,
             ServerSoftware::BungeeCord, ServerSoftware::Waterfall, ServerSoftware::PocketMine => $this->archives($server, self::PLUGINS_DIR, ContentKind::Plugin, true),
@@ -92,7 +99,7 @@ final class InstalledContentScanner
     private function list(Server $server, string $dir): array
     {
         try {
-            return $this->gateway->listDirectory($server, '/'.$dir);
+            return $this->gateway->listDirectory($server, $dir);
         } catch (Throwable) {
             return [];
         }

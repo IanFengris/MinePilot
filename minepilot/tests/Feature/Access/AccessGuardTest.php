@@ -9,12 +9,16 @@ use App\Models\Subuser;
 use App\Models\User;
 use MinePilot\Access\AccessGuard;
 use MinePilot\Access\PermissionMap;
+use MinePilot\Detection\InstalledContentScanner;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\PowerAction;
+use MinePilot\Enums\ServerSoftware;
 use MinePilot\Exceptions\AccessDenied;
 use MinePilot\Exceptions\PathNotAllowed;
 use MinePilot\Exceptions\ServerNotSupported;
 use MinePilot\Models\EggMapping;
+use MinePilot\Server\Contracts\ServerGateway;
+use MinePilot\Tests\Fakes\FakeServerGateway;
 
 /**
  * A user whose can() answers from a fixed list of granted keys. Pelican's real
@@ -58,6 +62,9 @@ function minecraftServer(bool $enabled = true): Server
 
 function guard(): AccessGuard
 {
+    // Detection may run when an egg has no mapping yet; never reach a real Wings from tests.
+    app()->instance(ServerGateway::class, new FakeServerGateway());
+
     return app(AccessGuard::class);
 }
 
@@ -193,4 +200,44 @@ test('test_real_stranger_has_nothing', function () {
     $stranger = User::factory()->create();
 
     expect(guard()->aiPermissionsFor($stranger, $server))->toBe([]);
+});
+
+test('test_server_without_mapping_gets_one_from_egg_metadata', function () {
+    $server = Server::factory()->create();
+    $server->egg->update(['name' => 'Paper']);
+
+    expect(guard()->isMinecraft($server))->toBeTrue()
+        ->and(EggMapping::query()->where('egg_id', $server->egg_id)->value('detected_automatically'))->toBeTrue();
+});
+
+test('test_unknown_egg_gets_a_disabled_automatic_mapping', function () {
+    $server = Server::factory()->create();
+    $server->egg->update(['name' => 'Some Game']);
+
+    expect(guard()->isMinecraft($server))->toBeFalse()
+        ->and(EggMapping::query()->where('egg_id', $server->egg_id)->value('enabled'))->toBeFalse();
+});
+
+test('test_admin_disabled_mapping_is_not_overridden_by_detection', function () {
+    $server = Server::factory()->create();
+    $server->egg->update(['name' => 'Paper']);
+    EggMapping::factory()->create(['egg_id' => $server->egg_id, 'software' => 'unknown', 'enabled' => false, 'detected_automatically' => false]);
+
+    expect(guard()->isMinecraft($server))->toBeFalse();
+});
+
+test('test_file_names_need_read_permission', function () {
+    $server = minecraftServer();
+    $reader = userWith(['minepilot.file_read', 'file.read', 'file.read-content']);
+    $subuser = userWith(['minepilot.use', 'websocket.connect']);
+    $readerMay = guard()->canRead($reader, $server, 'plugins');
+    $subuserMay = guard()->canRead($subuser, $server, 'plugins');
+
+    $gateway = new FakeServerGateway();
+    $gateway->put('plugins/A-1.0.jar', 'x');
+    app()->instance(ServerGateway::class, $gateway);
+    $scanner = app()->make(InstalledContentScanner::class);
+
+    expect($scanner->scan($server, $readerMay, ServerSoftware::Paper))->toHaveCount(1)
+        ->and($scanner->scan($server, $subuserMay, ServerSoftware::Paper))->toBe([]);
 });

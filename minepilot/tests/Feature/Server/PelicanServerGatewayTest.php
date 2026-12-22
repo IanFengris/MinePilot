@@ -29,14 +29,12 @@ use MinePilot\Server\PelicanBackupGateway;
 use MinePilot\Server\PelicanServerGateway;
 use MinePilot\Tests\FeatureTestCase;
 
-/** Daemon repositories, PathGuard and Pelican services are mocked; no Wings is contacted. */
+/** Daemon repositories and Pelican services are mocked; the REAL PathGuard is used (it is final). No Wings is contacted. */
 final class PelicanServerGatewayTest extends FeatureTestCase
 {
     private DaemonRepositories&MockInterface $repos;
 
     private DaemonFileRepository&MockInterface $files;
-
-    private PathGuard&MockInterface $guard;
 
     private PelicanServerGateway $gateway;
 
@@ -49,14 +47,6 @@ final class PelicanServerGatewayTest extends FeatureTestCase
         $this->files = Mockery::mock(DaemonFileRepository::class);
         $this->repos = Mockery::mock(DaemonRepositories::class);
         $this->repos->shouldReceive('files')->andReturn($this->files);
-        $this->guard = Mockery::mock(PathGuard::class);
-        $this->guard->shouldReceive('normalize')->andReturnUsing(function (string $p): string {
-            if (str_contains($p, '..')) {
-                throw new PathNotAllowed($p);
-            }
-
-            return '/'.trim($p, '/');
-        });
         $errors = new DaemonErrorMapper();
         $backups = new PelicanBackupGateway(
             $this->repos,
@@ -65,7 +55,7 @@ final class PelicanServerGatewayTest extends FeatureTestCase
             Mockery::mock(DownloadLinkService::class),
             Mockery::mock(ServerRestoreService::class),
         );
-        $this->gateway = new PelicanServerGateway($this->repos, $errors, $backups, $this->guard);
+        $this->gateway = new PelicanServerGateway($this->repos, $errors, $backups, new PathGuard());
         $this->server = Mockery::mock(Server::class)->makePartial();
     }
 
@@ -77,8 +67,12 @@ final class PelicanServerGatewayTest extends FeatureTestCase
 
         foreach ([
             fn () => $this->gateway->writeFile($this->server, '../etc/passwd', 'x'),
-            fn () => $this->gateway->deleteFiles($this->server, '/plugins', ['../../x']),
-            fn () => $this->gateway->renameFile($this->server, '/', 'a', '../b'),
+            fn () => $this->gateway->deleteFiles($this->server, 'plugins', ['../../x']),
+            fn () => $this->gateway->renameFile($this->server, '', 'a', '../b'),
+            fn () => $this->gateway->writeFile($this->server, '.pelican/token', 'x'),
+            fn () => $this->gateway->deleteFiles($this->server, 'plugins', ['/etc/x']),
+            fn () => $this->gateway->renameFile($this->server, 'plugins', 'a/../b', 'c'),
+            fn () => $this->gateway->readFile($this->server, '/plugins/a.jar'),
         ] as $call) {
             try {
                 $call();
@@ -100,14 +94,14 @@ final class PelicanServerGatewayTest extends FeatureTestCase
     {
         $this->files->shouldReceive('createDirectory')->once()->with('backups', '/plugins');
 
-        $this->gateway->createDirectory($this->server, '/plugins', 'backups');
+        $this->gateway->createDirectory($this->server, 'plugins', 'backups');
     }
 
     public function test_rename_uses_from_to_pairs(): void
     {
         $this->files->shouldReceive('renameFiles')->once()->with('/plugins', [['from' => 'a.jar', 'to' => 'b.jar']]);
 
-        $this->gateway->renameFile($this->server, '/plugins', 'a.jar', 'b.jar');
+        $this->gateway->renameFile($this->server, 'plugins', 'a.jar', 'b.jar');
     }
 
     public function test_send_command_calls_send_on_the_model(): void
@@ -135,7 +129,7 @@ final class PelicanServerGatewayTest extends FeatureTestCase
 
         $entries = $this->gateway->listDirectory($this->server, 'plugins');
 
-        $this->assertSame('/plugins/a.jar', $entries[0]->path);
+        $this->assertSame('plugins/a.jar', $entries[0]->path);
         $this->assertSame(12, $entries[0]->size);
         $this->assertNotNull($entries[0]->modifiedAt);
         $this->assertTrue($entries[1]->isDir);
@@ -164,15 +158,15 @@ final class PelicanServerGatewayTest extends FeatureTestCase
     {
         $this->files->shouldReceive('getDirectory')->with('/plugins')->andReturn([['name' => 'a.jar', 'directory' => false, 'size' => 1]]);
 
-        $this->assertTrue($this->gateway->fileExists($this->server, '/plugins/a.jar'));
-        $this->assertFalse($this->gateway->fileExists($this->server, '/plugins/b.jar'));
+        $this->assertTrue($this->gateway->fileExists($this->server, 'plugins/a.jar'));
+        $this->assertFalse($this->gateway->fileExists($this->server, 'plugins/b.jar'));
     }
 
     public function test_file_exists_is_false_when_parent_is_missing(): void
     {
         $this->files->shouldReceive('getDirectory')->andThrow(new RequestException(new Response(new PsrResponse(404))));
 
-        $this->assertFalse($this->gateway->fileExists($this->server, '/nope/a.jar'));
+        $this->assertFalse($this->gateway->fileExists($this->server, 'nope/a.jar'));
     }
 
     public function test_resources_maps_utilization(): void
@@ -196,7 +190,7 @@ final class PelicanServerGatewayTest extends FeatureTestCase
         $this->files->shouldReceive('putContent')->andThrow(new RequestException(new Response(new PsrResponse(500, [], 'secret path /x'))));
 
         try {
-            $this->gateway->writeFile($this->server, '/a', 'x');
+            $this->gateway->writeFile($this->server, 'a', 'x');
             $this->fail('Expected GatewayFailure');
         } catch (GatewayFailure $e) {
             $this->assertSame('daemon_error', $e->reason);
@@ -209,10 +203,69 @@ final class PelicanServerGatewayTest extends FeatureTestCase
         $this->files->shouldReceive('putContent')->andThrow(new ConnectionException('timeout'));
 
         try {
-            $this->gateway->writeFile($this->server, '/a', 'x');
+            $this->gateway->writeFile($this->server, 'a', 'x');
             $this->fail('Expected GatewayFailure');
         } catch (GatewayFailure $e) {
             $this->assertSame('unreachable', $e->reason);
         }
     }
+
+    public function test_root_relative_paths_work_for_read_list_and_delete(): void
+    {
+        config()->set('minepilot.max_file_read_bytes', 100);
+        $this->files->shouldReceive('getDirectory')->with('/')->andReturn([['name' => 'server.properties', 'directory' => false, 'size' => 3]]);
+        $this->files->shouldReceive('getDirectory')->with('/plugins')->andReturn([['name' => 'a.jar', 'directory' => false, 'size' => 1]]);
+        $this->files->shouldReceive('getContent')->once()->with('/server.properties', 100)->andReturn('a=b');
+        $this->files->shouldReceive('deleteFiles')->once()->with('/plugins', ['a.jar']);
+
+        $this->assertSame('a=b', $this->gateway->readFile($this->server, 'server.properties'));
+        $this->assertSame('plugins/a.jar', $this->gateway->listDirectory($this->server, 'plugins')[0]->path);
+        $this->gateway->deleteFiles($this->server, 'plugins', ['a.jar']);
+    }
+
+    public function test_nested_files_can_be_read_and_listed_paths_can_be_passed_back(): void
+    {
+        config()->set('minepilot.max_file_read_bytes', 100);
+        $this->files->shouldReceive('getDirectory')->with('/plugins')->andReturn([['name' => 'a.yml', 'directory' => false, 'size' => 2]]);
+        $this->files->shouldReceive('getContent')->once()->with('/plugins/a.yml', 100)->andReturn('ok');
+
+        $entry = $this->gateway->listDirectory($this->server, 'plugins')[0];
+
+        $this->assertSame('ok', $this->gateway->readFile($this->server, $entry->path));
+    }
+
+    public function test_the_container_root_is_listed_with_an_empty_path(): void
+    {
+        $this->files->shouldReceive('getDirectory')->once()->with('/')->andReturn([]);
+
+        $this->assertSame([], $this->gateway->listDirectory($this->server, ''));
+    }
+
+    public function test_a_wings_style_absolute_path_outside_the_root_is_refused(): void
+    {
+        $this->files->shouldNotReceive('getDirectory');
+
+        $this->expectException(PathNotAllowed::class);
+        $this->gateway->listDirectory($this->server, '/plugins');
+    }
+
+    public function test_file_too_large_from_the_daemon_carries_real_numbers(): void
+    {
+        config()->set('minepilot.max_file_read_bytes', 100);
+        $this->files->shouldReceive('getDirectory')->with('/')->andReturn([['name' => 'a.log', 'directory' => false, 'size' => 50]]);
+        $this->files->shouldReceive('getContent')->andThrow(new FileSizeTooLargeException());
+
+        try {
+            $this->gateway->readFile($this->server, 'a.log');
+            $this->fail('Expected FileTooLarge');
+        } catch (FileTooLarge $e) {
+            $this->assertSame(50, $e->size);
+            $this->assertSame(100, $e->limit);
+        }
+    }
+}
+
+/** Stand-in for Pelican's exception; DaemonErrorMapper matches it by short class name. */
+final class FileSizeTooLargeException extends \Exception
+{
 }

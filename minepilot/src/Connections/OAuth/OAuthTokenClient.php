@@ -9,7 +9,6 @@ namespace MinePilot\Connections\OAuth;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use MinePilot\Ai\Providers\ProviderHttp;
 use Symfony\Component\HttpFoundation\Response as Status;
 
 /**
@@ -71,7 +70,7 @@ final class OAuthTokenClient
     {
         try {
             $response = Http::asForm()
-                ->timeout((int) config('minepilot.ai_timeout_seconds', ProviderHttp::DEFAULT_TIMEOUT_SECONDS))
+                ->timeout((int) config('minepilot.oauth_timeout_seconds')) // shorter than the refresh lock, see TokenRefresher
                 ->post($url, $form);
         } catch (ConnectionException) {
             throw new OAuthFailure(OAuthFailure::REASON_UNAVAILABLE);

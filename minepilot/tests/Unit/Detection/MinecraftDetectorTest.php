@@ -90,3 +90,53 @@ test('test_result_is_cached_between_calls', function () {
     $detector->forget($server);
     expect($detector->detect($server, false)->software)->toBe(ServerSoftware::Unknown);
 });
+
+test('test_every_folder_is_listed_at_most_once_per_detection', function () {
+    $gateway = DetectionFixtures::tree(ServerSoftware::Unknown);
+
+    DetectionFixtures::detector($gateway)->detect(DetectionFixtures::server(2009), true);
+
+    expect($gateway->listLog)->toBe(array_values(array_unique($gateway->listLog)))
+        ->and(count($gateway->listLog))->toBeLessThanOrEqual(6);
+});
+
+test('test_detection_works_with_root_relative_paths_against_the_real_path_guard', function () {
+    $gateway = DetectionFixtures::tree(ServerSoftware::Fabric);
+
+    expect(DetectionFixtures::detector($gateway)->detect(DetectionFixtures::server(2010), true)->software)->toBe(ServerSoftware::Fabric)
+        ->and($gateway->listLog)->toContain('');
+});
+
+test('test_automatic_unknown_mapping_is_upgraded_when_software_is_recognised_later', function () {
+    $store = new InMemoryEggMappingStore();
+    $server = DetectionFixtures::server(2011);
+
+    $early = DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway(), $store);
+    $early->detect($server, false);
+    expect($store->mappings[2011]->software)->toBe(ServerSoftware::Unknown)->and($store->mappings[2011]->enabled)->toBeFalse();
+
+    $later = DetectionFixtures::detector(DetectionFixtures::tree(ServerSoftware::Paper), $store);
+    $later->forget($server);
+    $later->detect($server, false);
+
+    expect($store->mappings[2011]->software)->toBe(ServerSoftware::Paper)->and($store->mappings[2011]->enabled)->toBeTrue();
+});
+
+test('test_admin_mapping_is_never_upgraded', function () {
+    $store = new InMemoryEggMappingStore();
+    $store->mappings[2012] = DetectionFixtures::mapping(2012, ServerSoftware::Unknown, false, false);
+
+    DetectionFixtures::detector(DetectionFixtures::tree(ServerSoftware::Paper), $store)->detect(DetectionFixtures::server(2012), false);
+
+    expect($store->mappings[2012]->enabled)->toBeFalse()->and($store->mappings[2012]->software)->toBe(ServerSoftware::Unknown);
+});
+
+test('test_egg_metadata_alone_creates_the_mapping_without_file_access', function () {
+    $store = new InMemoryEggMappingStore();
+
+    $resolver = new MinePilot\Detection\MinecraftEnabledResolver($store, DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway(), $store));
+
+    expect($resolver->isEnabled(DetectionFixtures::server(2013, 'Paper')))->toBeTrue()
+        ->and($store->mappings[2013]->detected_automatically)->toBeTrue()
+        ->and($resolver->isEnabled(DetectionFixtures::server(2014, 'Some Game')))->toBeFalse();
+});

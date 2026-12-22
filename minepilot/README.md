@@ -76,10 +76,6 @@ php artisan p:plugin:install minepilot
 Installing runs the database migrations, adds the download sources and installs the Composer packages listed
 in `plugin.json` (`firebase/php-jwt` and `sebastian/diff`). Then restart the queue worker.
 
-> **Known install risk:** `plugin.json` asks for `firebase/php-jwt` `^6.10`. Panel 1.0.0 already locks 7.x, and
-> versions below 7.0 have a security advisory (CVE-2025-45769) that recent Composer versions block by default.
-> The package step may fail until the constraint is raised.
-
 ### Admin setup
 
 - **Plugin settings** (on the Plugins page): allow "Sign in with ChatGPT", allow private Ollama addresses, and

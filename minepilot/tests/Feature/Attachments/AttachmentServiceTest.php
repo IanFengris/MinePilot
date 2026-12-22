@@ -21,6 +21,7 @@ use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\ModelTier;
 use MinePilot\Enums\PowerAction;
 use MinePilot\Exceptions\AccessDenied;
+use MinePilot\Exceptions\PathNotAllowed;
 use MinePilot\Models\EggMapping;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Tests\Fakes\FakeServerGateway;
@@ -125,10 +126,10 @@ test('test_refuses_too_many_stored_attachments_and_too_many_ids', function () {
     $ids = [];
 
     for ($i = 0; $i < 5; $i++) {
-        $ids[] = $service->store($user, $server, attFile("f{$i}.txt", 'x'))->id;
+        $ids[] = $service->store($user, $server, attFile("f{$i}.txt", 'hello'))->id;
     }
 
-    expect(fn () => $service->store($user, $server, attFile('over.txt', 'x')))->toThrow(InvalidAttachment::class)
+    expect(fn () => $service->store($user, $server, attFile('over.txt', 'hello')))->toThrow(InvalidAttachment::class)
         ->and(fn () => $service->forMessage($user, $server, array_slice($ids, 0, 2)))->toThrow(InvalidAttachment::class);
 });
 
@@ -221,9 +222,9 @@ test('test_attach_server_file_refuses_denied_paths_and_non_text', function () {
     $user = attUser(7, attEverything());
     $server = attServer();
 
-    expect(fn () => attService($gateway)->attachServerFile($user, $server, '.pelican/secret.txt'))->toThrow(Throwable::class)
+    expect(fn () => attService($gateway)->attachServerFile($user, $server, '.pelican/secret.txt'))->toThrow(PathNotAllowed::class)
         ->and(fn () => attService($gateway)->attachServerFile($user, $server, 'plugins/a.jar'))->toThrow(InvalidAttachment::class)
-        ->and(fn () => attService($gateway)->attachServerFile($user, $server, '../etc/a.txt'))->toThrow(Throwable::class);
+        ->and(fn () => attService($gateway)->attachServerFile($user, $server, '../etc/a.txt'))->toThrow(PathNotAllowed::class);
 });
 
 test('test_attach_server_file_adds_a_read_grant_and_redacts_by_server_path', function () {
@@ -258,7 +259,7 @@ test('test_delete_for_conversation_removes_all_attachments', function () {
     $user = attUser(7, attEverything());
     $server = attServer();
     $service = attService();
-    $id = $service->store($user, $server, attFile('a.txt', 'x'))->id;
+    $id = $service->store($user, $server, attFile('a.txt', 'hello'))->id;
 
     $service->deleteForConversation(7, $server->id);
 

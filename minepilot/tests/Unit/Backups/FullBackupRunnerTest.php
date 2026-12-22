@@ -16,7 +16,7 @@ function runnerWith(BackupInfo $created, array $listings, RecordingSleeper $slee
 {
     $gateway = Mockery::mock(ServerGateway::class);
     $gateway->shouldReceive('createBackup')->andReturn($created);
-    $gateway->shouldReceive('listBackups')->andReturnUsing(function () use (&$listings) {
+    $gateway->shouldReceive('listBackups')->andReturnUsing(function () use (&$listings, $created) {
         return [array_shift($listings) ?? $created];
     });
 

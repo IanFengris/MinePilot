@@ -51,7 +51,7 @@ function fakeSource(string $key = 'modrinth'): FakeContentSource
 
 function searchContent(ToolFixtures $f, SourceSelector $selector): SearchContentTool
 {
-    return new SearchContentTool($f->support, $selector, new ContentFilterFactory($f->detector, $f->reads));
+    return new SearchContentTool($f->support, new ContentFilterFactory($f->detector, $f->reads), $selector);
 }
 
 test('test_search_content_needs_no_grant_and_lists_results', function () {

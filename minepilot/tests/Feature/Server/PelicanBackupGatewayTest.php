@@ -6,7 +6,6 @@ declare(strict_types=1);
 
 namespace MinePilot\Tests\Feature\Server;
 
-use App\Enums\BackupStatus;
 use App\Models\Backup;
 use App\Models\Server;
 use App\Services\Backups\DownloadLinkService;
@@ -25,8 +24,8 @@ final class PelicanBackupGatewayTest extends FeatureTestCase
     {
         $gateway = $this->gateway(Mockery::mock(InitiateBackupService::class));
 
-        $ok = (new Backup())->forceFill(['uuid' => 'u1', 'name' => 'a', 'bytes' => 5, 'status' => BackupStatus::Successful]);
-        $running = (new Backup())->forceFill(['uuid' => 'u2', 'name' => 'b', 'bytes' => 0, 'status' => BackupStatus::InProgress]);
+        $ok = (new Backup())->forceFill(['uuid' => 'u1', 'name' => 'a', 'bytes' => 5, 'is_successful' => true, 'completed_at' => now()]);
+        $running = (new Backup())->forceFill(['uuid' => 'u2', 'name' => 'b', 'bytes' => 0]);
 
         $this->assertTrue($gateway->toInfo($ok)->isSuccessful);
         $this->assertTrue($gateway->toInfo($ok)->isCompleted);
@@ -38,7 +37,7 @@ final class PelicanBackupGatewayTest extends FeatureTestCase
         $server = Mockery::mock(Server::class)->makePartial();
         $service = Mockery::mock(InitiateBackupService::class);
         $service->shouldReceive('handle')->once()->with($server, 'before-plan')
-            ->andReturn((new Backup())->forceFill(['uuid' => 'u3', 'name' => 'before-plan', 'bytes' => 0, 'status' => BackupStatus::InProgress]));
+            ->andReturn((new Backup())->forceFill(['uuid' => 'u3', 'name' => 'before-plan', 'bytes' => 0]));
 
         $info = $this->gateway($service)->create($server, 'before-plan');
 

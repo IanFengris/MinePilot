@@ -54,6 +54,10 @@ test('test_prune_keeps_fresh_attachments_and_those_a_live_conversation_still_sen
     $old = $service->store($f->user, $f->server, lifeFile('old.txt'));
     $this->travel(config('minepilot.attachment_ttl_minutes') + 1)->minutes();
     $fresh = $service->store($f->user, $f->server, lifeFile('fresh.txt'));
+    // travel() moves the clock, not file times: give the fresh upload the travelled time.
+    foreach (['', '.json'] as $suffix) {
+        touch(Storage::disk('local')->path("minepilot/attachments/{$f->user->id}/{$f->server->id}/{$fresh->id}{$suffix}"), now()->getTimestamp());
+    }
     app(ConversationStore::class)->update($f->user->id, $f->server->id, function (ConversationState $s) use ($old): void {
         $s->messages[] = new StoredMessage('m', MessageRole::User, 'see file', CarbonImmutable::now(), attachmentIds: [$old->id]);
     });

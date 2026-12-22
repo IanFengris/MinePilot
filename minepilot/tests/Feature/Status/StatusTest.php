@@ -4,6 +4,7 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use App\Models\Role;
 use App\Models\Server;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
@@ -12,6 +13,7 @@ use MinePilot\Conversation\ConversationStore;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Filament\Server\Pages\AiAssistant;
 use MinePilot\Livewire\StatusPill;
+use MinePilot\MinePilotPlugin;
 use MinePilot\Models\EggMapping;
 use MinePilot\Providers\RouteServiceProvider;
 use MinePilot\Support\CacheKeys;
@@ -19,6 +21,12 @@ use MinePilot\Support\CacheKeys;
 beforeEach(function () {
     Cache::flush();
     app()->register(RouteServiceProvider::class);
+
+    // Pelican loads no plugins in tests: register MinePilot on the server panel and reload the panel routes,
+    // so the pill links to the page route that the real plugin registration creates.
+    Filament\Facades\Filament::getPanel('server')->plugin(new MinePilotPlugin());
+    require base_path('vendor/filament/filament/routes/web.php');
+    app('router')->getRoutes()->refreshNameLookups();
 });
 
 function statusServer(bool $minecraft = true): Server
@@ -80,7 +88,8 @@ test('test_another_users_server_is_404_and_never_leaks_their_status', function (
 
 test('test_status_is_per_user_not_per_server', function () {
     $server = statusServer();
-    $admin = User::factory()->create(['root_admin' => true]);
+    $admin = User::factory()->create();
+    $admin->syncRoles(Role::getRootAdmin());
     statusSet($server->user, $server, RunStatus::Running);
 
     $this->actingAs($admin)->getJson("/minepilot/servers/{$server->id}/status")

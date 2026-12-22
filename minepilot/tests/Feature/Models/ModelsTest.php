@@ -61,7 +61,7 @@ test('test_change_record_idempotency_key_is_unique', function () {
     $record = ChangeRecord::factory()->create();
 
     expect(fn () => ChangeRecord::factory()->create([
-        'plan_hash' => $record->plan_hash,
+        'execution_id' => $record->execution_id,
         'step_index' => $record->step_index,
     ]))->toThrow(Illuminate\Database\QueryException::class);
 });

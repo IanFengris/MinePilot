@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use Filament\Facades\Filament;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use MinePilot\Connections\ConnectionService;
 use MinePilot\Connections\Contracts\OAuthConnector;
@@ -26,7 +27,7 @@ test('test_rendered_page_and_livewire_state_never_contain_the_api_key', function
     app(ConnectionService::class)->connectWithApiKey($user, ProviderType::OpenAi, $key);
 
     Filament::setCurrentPanel(Filament::getPanel('app'));
-    $component = Livewire::actingAs($user)->test(AiConnections::class)->assertSee('••••zz')->assertDontSee($key);
+    $component = Livewire::actingAs($user)->test(AiConnections::class)->assertSee('••••89zz')->assertDontSee($key);
 
     expect($component->html())->not->toContain($key); // html() includes the wire:snapshot attribute, i.e. all public state
 });
@@ -36,5 +37,5 @@ test('test_chatgpt_auth_url_property_cannot_be_written_from_the_browser', functi
     Filament::setCurrentPanel(Filament::getPanel('app'));
 
     expect(fn () => Livewire::actingAs($user)->test(AiConnections::class)->set('chatgptAuthUrl', 'javascript:alert(1)'))
-        ->toThrow(Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException::class);
+        ->toThrow(CannotUpdateLockedPropertyException::class);
 });

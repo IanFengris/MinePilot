@@ -18,6 +18,7 @@ use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\RiskLevel;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Enums\StepType;
+use MinePilot\Jobs\Contracts\ResumesAgent;
 use MinePilot\Jobs\ExecutePlanJob;
 use MinePilot\Models\EggMapping;
 use MinePilot\Plans\Execution\ExecutionRequest;
@@ -26,6 +27,7 @@ use MinePilot\Plans\PlanExecutor;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Tests\Fakes\FakeServerGateway;
+use MinePilot\Tests\Fakes\RecordingResumesAgent;
 
 /** Builds an approved plan inside a stored conversation on a fake server, ready for PlanExecutor. */
 final class ExecutorFixture
@@ -58,6 +60,8 @@ final class ExecutorFixture
         $this->user = $actor ?? User::query()->findOrFail($this->server->owner_id);
         $this->gateway = new FakeServerGateway();
         app()->instance(ServerGateway::class, $this->gateway);
+        // The sync queue would run the woken agent inline and overwrite the run status and last message.
+        app()->instance(ResumesAgent::class, new RecordingResumesAgent());
         $this->store = app(ConversationStore::class);
         $this->executionId = (string) Str::uuid();
         $this->planHash = $planHash ?? hash('sha256', (string) Str::uuid());

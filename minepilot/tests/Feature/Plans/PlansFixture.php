@@ -8,6 +8,7 @@ namespace MinePilot\Tests\Feature\Plans;
 
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Mockery;
 use MinePilot\Access\PermissionMap;
@@ -65,6 +66,8 @@ final class PlansFixture
     {
         $user = Mockery::mock(User::class)->makePartial();
         $user->forceFill(['id' => self::$nextUserId++]);
+        // Never saved: without this, role checks (isRootAdmin) try to load the relation on a mock and crash.
+        $user->setRelation('roles', new Collection());
         $user->shouldReceive('can')->andReturnUsing(static fn (mixed $key): bool => in_array($key, $granted, true));
 
         return $user;

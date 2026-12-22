@@ -14,6 +14,7 @@ use Livewire\Livewire;
 use MinePilot\Connections\ConnectionService;
 use MinePilot\Connections\Contracts\OAuthConnector;
 use MinePilot\Connections\Contracts\UrlValidator;
+use MinePilot\Conversation\Compaction\SummaryModel;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\MessageRole;
@@ -27,6 +28,7 @@ use MinePilot\Plans\ConversationRef;
 use MinePilot\Support\Net\ResolvingUrlValidator;
 use MinePilot\Tests\Fakes\FakeOAuthConnector;
 use MinePilot\Tests\Feature\Assistant\AssistantFixture as A;
+use MinePilot\Tests\Feature\Compaction\FakeSummaryModel;
 use MinePilot\Tests\Feature\Executor\ExecutorFixture;
 use MinePilot\Tests\Unit\Connections\ArrayHostResolver;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -143,6 +145,8 @@ test('test_a_picked_file_is_previewed_before_sending_and_removal_takes_back_the_
 
 test('test_compact_now_reports_its_result', function () {
     $f = A::make();
+    // The real summary model reads the connection from the database; answer from the scripted AI instead.
+    app()->instance(SummaryModel::class, new FakeSummaryModel($f->adapter));
     A::page($f)->call('compactNow');
     Notification::assertNotified(__('minepilot::assistant.notifications.nothing_to_do'));
 

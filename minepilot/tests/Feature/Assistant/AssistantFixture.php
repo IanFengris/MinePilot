@@ -27,7 +27,7 @@ final class AssistantFixture
         // The Wings version banner asks the node; no test talks to a real one.
         Http::fake(['*' => Http::response([
             'architecture' => 'x', 'cpu_count' => 1, 'kernel_version' => 'x', 'os' => 'x', 'version' => $wings,
-        ])]);
+        ], 200, ['User-Agent' => 'Pelican Wings'])]); // Pelican rejects answers without a Wings user agent.
         $f = ChatFixture::make();
         app()->instance(AssistantContext::class, new class($f->user, $f->server) extends AssistantContext {
             public function __construct(private readonly User $viewer, private readonly Server $viewed)

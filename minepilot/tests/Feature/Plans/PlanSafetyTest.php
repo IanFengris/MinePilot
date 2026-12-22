@@ -7,6 +7,7 @@ declare(strict_types=1);
 use MinePilot\Access\PermissionMap;
 use MinePilot\Backups\BackupPolicy;
 use MinePilot\Backups\BackupService;
+use MinePilot\Enums\RiskLevel;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\AccessDenied;
 use MinePilot\Exceptions\FileChangedSinceProposal;
@@ -48,7 +49,7 @@ test('test_recheck_after_the_backup_refuses_a_file_edited_meanwhile', function (
     $f = F::make();
     $f->gateway->put('a.txt', 'old');
     $handler = app(StepHandlerRegistry::class)->get(StepType::FileWrite);
-    $step = new PlanStep(0, StepType::FileWrite, ['path' => 'a.txt', 'content' => 'new'], 'r', null, null, hash('sha256', 'old'));
+    $step = new PlanStep(0, StepType::FileWrite, ['path' => 'a.txt', 'content' => 'new'], 'r', RiskLevel::Low, null, hash('sha256', 'old'));
     $preflight = app(StepPreflight::class);
 
     $preflight->recheck($f->server, $step, $handler); // unchanged: fine

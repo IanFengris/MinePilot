@@ -113,6 +113,9 @@ test('test_every_assistant_translation_key_used_in_the_views_exists', function (
     foreach (assistantViewFiles() as $file) {
         preg_match_all("/'(minepilot::[a-z_]+\.[a-z_.]+[a-z])'/", (string) file_get_contents($file), $matches);
         foreach ($matches[1] as $key) {
+            if (view()->exists($key)) {
+                continue; // an @include() name, not a translation key
+            }
             expect(Lang::has($key))->toBeTrue($key);
         }
     }

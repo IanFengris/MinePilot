@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Tests\Fakes;
 
 use App\Models\Server;
+use App\Models\User;
 use MinePilot\Enums\PowerAction;
 use MinePilot\Exceptions\PathNotAllowed;
 use MinePilot\Server\Contracts\ServerGateway;
@@ -198,7 +199,7 @@ final class FakeServerGateway implements ServerGateway
         return $backup;
     }
 
-    public function restoreBackup(Server $s, string $backupUuid): void
+    public function restoreBackup(Server $s, string $backupUuid, User $actor): void
     {
         $this->writeLog[] = 'restoreBackup:'.$backupUuid;
         $this->restoredBackups[] = $backupUuid;

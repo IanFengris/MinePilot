@@ -1,0 +1,67 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+namespace MinePilot\Connections;
+
+use MinePilot\Enums\AuthType;
+use MinePilot\Enums\ProviderType;
+use MinePilot\Models\AiConnection;
+
+/**
+ * Display-only snapshot of one provider card. Holds a masked hint at most, never a credential,
+ * so it is safe to render and to keep in Livewire responses.
+ */
+final readonly class ConnectionCard
+{
+    /** Credential flag set by the token refresher when the sign-in expired (MC-04). */
+    public const KEY_REAUTH_REQUIRED = 'reauth_required';
+
+    private const MASK = '••••';
+
+    private const KEY_LAST_CHARS = 4;
+
+    public function __construct(
+        public ProviderType $provider,
+        public ConnectionStatus $status,
+        public ?string $hint = null,
+        public bool $isDefault = false,
+        public ?string $defaultModel = null,
+        public ?string $baseUrl = null,
+    ) {
+    }
+
+    public static function fromConnection(ProviderType $provider, ?AiConnection $connection): self
+    {
+        if ($connection === null) {
+            return new self($provider, ConnectionStatus::NotConnected);
+        }
+
+        $credentials = $connection->credentials;
+        $status = empty($credentials[self::KEY_REAUTH_REQUIRED]) ? ConnectionStatus::Connected : ConnectionStatus::Error;
+
+        return new self(
+            $provider,
+            $status,
+            self::hint($connection),
+            (bool) $connection->is_default,
+            $connection->default_model,
+            $connection->base_url,
+        );
+    }
+
+    private static function hint(AiConnection $connection): ?string
+    {
+        $credentials = $connection->credentials;
+
+        if ($connection->auth_type === AuthType::OAuth) {
+            return isset($credentials['email']) ? (string) $credentials['email'] : null;
+        }
+
+        $key = (string) ($credentials['api_key'] ?? '');
+
+        return $key === '' ? null : self::MASK.substr($key, -self::KEY_LAST_CHARS);
+    }
+}

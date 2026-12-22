@@ -89,6 +89,12 @@ return [
     // Glob patterns the AI may never touch, relative to the container root.
     'denied_paths' => ['.pelican*', '.wings*'],
 
+    // Timeout in seconds for calls to AI provider APIs.
+    'ai_timeout_seconds' => 120,
+
+    // Minutes a Minecraft detection result is cached per server.
+    'detection_cache_minutes' => 10,
+
     // Admin switch: allow Ollama base URLs that point to private/loopback IPs.
     // Off by default because it relaxes the SafeHttp SSRF rules (plan MC-03).
     'allow_private_ollama' => (bool) env('MINEPILOT_ALLOW_PRIVATE_OLLAMA', false),

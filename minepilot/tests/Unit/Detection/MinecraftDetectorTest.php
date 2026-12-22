@@ -1,0 +1,92 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+use MinePilot\Enums\Edition;
+use MinePilot\Enums\ServerSoftware;
+use MinePilot\Tests\Unit\Detection\DetectionFixtures;
+use MinePilot\Tests\Unit\Detection\InMemoryEggMappingStore;
+
+dataset('software_trees', fn () => array_map(fn (string $n) => [ServerSoftware::from($n)], DetectionFixtures::softwareNames()));
+
+test('test_detects_software_from_its_fixture_file_tree', function (ServerSoftware $software) {
+    static $id = 1000;
+    $detected = DetectionFixtures::detector(DetectionFixtures::tree($software))->detect(DetectionFixtures::server(++$id), true);
+
+    expect($detected->software)->toBe($software)
+        ->and($detected->edition)->toBe($software->edition());
+})->with('software_trees');
+
+test('test_detects_software_from_egg_name_without_any_file_access', function () {
+    $detected = DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway())
+        ->detect(DetectionFixtures::server(2001, 'Paper'), false);
+
+    expect($detected->software)->toBe(ServerSoftware::Paper)->and($detected->edition)->toBe(Edition::Java);
+});
+
+test('test_private_file_data_is_hidden_unless_caller_may_read_files', function () {
+    $gateway = DetectionFixtures::tree(ServerSoftware::Paper)->put('version_history.json', '{"currentVersion":"1.21.4-123-abc (MC: 1.21.4)"}');
+    $detector = DetectionFixtures::detector($gateway);
+    $server = DetectionFixtures::server(2002);
+
+    $without = $detector->detect($server, false);
+    $with = $detector->detect($server, true);
+
+    expect($without->properties)->toBe([])->and($without->mcVersion)->toBeNull()
+        ->and($with->mcVersion)->toBe('1.21.4')
+        ->and($with->properties)->toBe(['motd' => 'Hello', 'level-name' => 'world', 'max-players' => '20'])
+        ->and($with->properties)->not->toHaveKey('rcon.password');
+});
+
+test('test_version_from_startup_variable_is_public', function () {
+    $detector = DetectionFixtures::detector(DetectionFixtures::tree(ServerSoftware::Paper));
+
+    $detected = $detector->detect(DetectionFixtures::server(2003, 'Generic', ['MINECRAFT_VERSION' => '1.20.6']), false);
+
+    expect($detected->mcVersion)->toBe('1.20.6');
+});
+
+test('test_latest_is_not_treated_as_a_version', function () {
+    $detected = DetectionFixtures::detector(DetectionFixtures::tree(ServerSoftware::Vanilla))
+        ->detect(DetectionFixtures::server(2004, 'Generic', ['VERSION' => 'latest']), true);
+
+    expect($detected->mcVersion)->toBeNull();
+});
+
+test('test_creates_enabled_mapping_for_minecraft_and_disabled_for_unknown', function () {
+    $store = new InMemoryEggMappingStore();
+
+    DetectionFixtures::detector(DetectionFixtures::tree(ServerSoftware::Paper), $store)->detect(DetectionFixtures::server(2005), false);
+    DetectionFixtures::detector(DetectionFixtures::tree(ServerSoftware::Unknown), $store)->detect(DetectionFixtures::server(2006), false);
+
+    expect($store->mappings[2005]->enabled)->toBeTrue()
+        ->and($store->mappings[2005]->detected_automatically)->toBeTrue()
+        ->and($store->mappings[2006]->software)->toBe(ServerSoftware::Unknown)
+        ->and($store->mappings[2006]->enabled)->toBeFalse();
+});
+
+test('test_admin_mapping_wins_over_automatic_detection', function () {
+    $store = new InMemoryEggMappingStore();
+    $store->mappings[2007] = DetectionFixtures::mapping(2007, ServerSoftware::Purpur, true, false);
+
+    $detected = DetectionFixtures::detector(DetectionFixtures::tree(ServerSoftware::Paper), $store)->detect(DetectionFixtures::server(2007), false);
+
+    expect($detected->software)->toBe(ServerSoftware::Purpur);
+});
+
+test('test_result_is_cached_between_calls', function () {
+    $gateway = DetectionFixtures::tree(ServerSoftware::Paper);
+    $detector = DetectionFixtures::detector($gateway);
+    $server = DetectionFixtures::server(2008);
+
+    $detector->detect($server, false);
+    $gateway->files = [];
+    $gateway->directories = [];
+
+    expect($detector->detect($server, false)->software)->toBe(ServerSoftware::Paper);
+
+    $detector->forget($server);
+    expect($detector->detect($server, false)->software)->toBe(ServerSoftware::Unknown);
+});

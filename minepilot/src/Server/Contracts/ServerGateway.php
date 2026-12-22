@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Server\Contracts;
 
 use App\Models\Server;
+use App\Models\User;
 use MinePilot\Enums\PowerAction;
 use MinePilot\Server\Dto\BackupInfo;
 use MinePilot\Server\Dto\FileEntry;
@@ -53,5 +54,5 @@ interface ServerGateway
 
     public function createBackup(Server $s, string $name): BackupInfo;
 
-    public function restoreBackup(Server $s, string $backupUuid): void;
+    public function restoreBackup(Server $s, string $backupUuid, User $actor): void;
 }

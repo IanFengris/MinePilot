@@ -10,7 +10,16 @@ use App\Models\Subuser;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
+use MinePilot\Connections\Contracts\OAuthConnector;
+use MinePilot\Connections\Contracts\UrlValidator;
+use MinePilot\Connections\OAuth\ChatGptPlanConnector;
+use MinePilot\Connections\SchemeUrlValidator;
+use MinePilot\Detection\Contracts\EggMappingStore;
+use MinePilot\Detection\EggMappingRegistrar;
+use MinePilot\Enums\AiPermission;
 use MinePilot\Livewire\StatusPill;
+use MinePilot\Server\Contracts\ServerGateway;
+use MinePilot\Server\PelicanServerGateway;
 
 /**
  * Hooks MinePilot into Pelican: subuser permission group, Livewire aliases and
@@ -30,13 +39,18 @@ final class MinePilotServiceProvider extends ServiceProvider
             $this->mergeConfigFrom(__DIR__ . '/../../config/minepilot.php', 'minepilot');
         }
 
+        $this->app->bind(ServerGateway::class, PelicanServerGateway::class);
+        $this->app->bind(OAuthConnector::class, ChatGptPlanConnector::class);
+        // Interim validator; MC-22 replaces it with the SafeHttp-based one.
+        $this->app->bind(UrlValidator::class, SchemeUrlValidator::class);
+        $this->app->bind(EggMappingStore::class, EggMappingRegistrar::class);
+
         // Signature (Panel 1.0.0): registerCustomPermissions(string $name, array $permissions,
         // ?string $translationPrefix, null|string|BackedEnum $icon, ?bool $hidden).
         // Labels come from "<prefix>.minepilot_title|_desc|_<permission>" (lang/en/permissions.php).
-        // PLACEHOLDER: only "use" until MC-05 switches this to AiPermission::values().
         Subuser::registerCustomPermissions(
             self::PERMISSION_GROUP,
-            ['use'],
+            AiPermission::values(),
             'minepilot::permissions',
             'tabler-robot',
             false,

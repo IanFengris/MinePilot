@@ -58,6 +58,18 @@ final class CacheKeys
         return self::PREFIX.':server_write:'.$serverId;
     }
 
+    /** Cached model list of one AI connection. */
+    public static function models(int $userId, string $provider): string
+    {
+        return self::PREFIX.':models:'.$userId.':'.$provider;
+    }
+
+    /** Cached Minecraft detection result for one server. */
+    public static function detection(int $serverId): string
+    {
+        return self::PREFIX.':detection:'.$serverId;
+    }
+
     /** Lock serialising the agent loop of one conversation. */
     public static function runLock(int $userId, int $serverId): string
     {

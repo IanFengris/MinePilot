@@ -11,5 +11,7 @@
   "panels": ["admin", "app", "server"],
   "panel_version": "^1.0.0",
   "api_version": 1,
-  "composer_packages": {}
+  "composer_packages": {
+    "firebase/php-jwt": "^6.10"
+  }
 }

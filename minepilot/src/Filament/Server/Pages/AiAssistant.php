@@ -6,10 +6,15 @@ declare(strict_types=1);
 
 namespace MinePilot\Filament\Server\Pages;
 
+use App\Models\Server;
+use App\Models\User;
 use App\Traits\Filament\BlockAccessInConflict;
 use BackedEnum;
+use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
+use MinePilot\Access\AccessGuard;
+use MinePilot\Enums\AiPermission;
 
 /**
  * The per-server "AI Assistant" page (server panel). Empty shell for now;
@@ -18,7 +23,9 @@ use Illuminate\Contracts\Support\Htmlable;
 final class AiAssistant extends Page
 {
     // Refuses access while the server is installing, suspended, restoring or transferring.
-    use BlockAccessInConflict;
+    use BlockAccessInConflict {
+        canAccess as private canAccessOutsideConflict;
+    }
 
     protected static string|BackedEnum|null $navigationIcon = 'tabler-robot';
 
@@ -28,7 +35,27 @@ final class AiAssistant extends Page
 
     protected string $view = 'minepilot::filament.ai-assistant';
 
-    // TODO(MC-05): replace default access with AccessGuard::assertCanUse() + Minecraft egg check.
+    /**
+     * Hides the page (and its navigation item) unless the server is a Minecraft server
+     * and the user holds minepilot.use plus the native permission.
+     */
+    public static function canAccess(): bool
+    {
+        if (! self::canAccessOutsideConflict()) {
+            return false;
+        }
+
+        $user = auth()->user();
+        // SECURITY: the server is always the Filament tenant, never request input.
+        $server = Filament::getTenant();
+
+        if (! $user instanceof User || ! $server instanceof Server) {
+            return false;
+        }
+
+        // Static Filament hook: constructor injection is impossible here.
+        return app(AccessGuard::class)->can($user, $server, AiPermission::Use);
+    }
 
     public function getTitle(): string|Htmlable
     {

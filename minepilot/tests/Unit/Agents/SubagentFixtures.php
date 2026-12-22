@@ -7,6 +7,9 @@ declare(strict_types=1);
 namespace MinePilot\Tests\Unit\Agents;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Contracts\Bus\Dispatcher;
+use MinePilot\Agents\ActivityEvents;
+use MinePilot\Agents\SubagentCompletion;
 use MinePilot\Agents\SubagentEvents;
 use MinePilot\Agents\SubagentFinisher;
 use MinePilot\Agents\SubagentLoop;
@@ -17,6 +20,7 @@ use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Enums\ChatMode;
 use MinePilot\Enums\RunStatus;
+use MinePilot\Jobs\JobHeartbeat;
 use MinePilot\Security\RedactionRules;
 use MinePilot\Security\SecretRedactor;
 use MinePilot\Support\Clock;
@@ -35,6 +39,8 @@ final class SubagentFixtures
     public readonly RecordingResumesAgent $resumes;
     public readonly SubagentFinisher $finisher;
     public readonly SecretRedactor $redactor;
+    public readonly SubagentCompletion $completion;
+    public readonly JobHeartbeat $heartbeat;
 
     public function __construct()
     {
@@ -45,6 +51,7 @@ final class SubagentFixtures
             'minepilot.subagent_text_max_chars' => 4000,
             'minepilot.subagent_report_max_chars' => 20000,
             'minepilot.subagent_job_timeout_seconds' => 600,
+            'minepilot.conversation_ttl_minutes' => 60,
         ]);
         Cache::flush();
 
@@ -52,10 +59,14 @@ final class SubagentFixtures
         $this->store = new ConversationStore($clock);
         $this->redactor = new SecretRedactor(new RedactionRules());
         $this->events = new SubagentEvents($clock, $this->redactor);
-        $this->runner = new SubagentRunner($this->events);
         $this->reports = new SubagentReportBuilder($this->events, $this->redactor);
         $this->resumes = new RecordingResumesAgent();
-        $this->finisher = new SubagentFinisher($this->store, $this->reports, $this->resumes, $clock);
+        $this->finisher = new SubagentFinisher($this->store, $this->reports, $this->resumes, $clock, new ActivityEvents($clock, $this->redactor));
+        // Resolved after a Bus::fake() or Queue::fake() of the test, so the fake receives the jobs.
+        $bus = app(Dispatcher::class);
+        $this->completion = new SubagentCompletion($bus, $this->finisher);
+        $this->runner = new SubagentRunner($this->events, $this->completion, $bus, $this->store, $clock);
+        $this->heartbeat = new JobHeartbeat();
     }
 
     public function loop(SubagentStepper $stepper): SubagentLoop

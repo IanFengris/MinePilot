@@ -16,12 +16,6 @@ use ZipArchive;
  */
 final class ZipInspector
 {
-    /** Default cap for one entry read on demand (200 KB). */
-    public const DEFAULT_MAX_ENTRY_BYTES = 204800;
-
-    /** Entries listed at most; a zip with more is cut off. */
-    public const MAX_ENTRIES = 500;
-
     private const PARENT_SEGMENT = '..';
     private const DRIVE_PATTERN = '/^[A-Za-z]:/';
     private const UNSAFE_CHARS = '/[\x00-\x1F\x7F\\\\]/';
@@ -43,7 +37,7 @@ final class ZipInspector
         $entries = [];
 
         try {
-            $total = min($zip->numFiles, self::MAX_ENTRIES);
+            $total = min($zip->numFiles, (int) config('minepilot.zip_max_entries'));
             for ($index = 0; $index < $total; $index++) {
                 $stat = $zip->statIndex($index);
                 if ($stat !== false && ! str_ends_with($stat['name'], '/') && $this->isSafeName($stat['name'])) {
@@ -63,8 +57,9 @@ final class ZipInspector
      *
      * @throws InvalidAttachment unsafe name, not a text entry, not found, too large or unreadable
      */
-    public function readEntry(string $path, string $entry, int $maxBytes = self::DEFAULT_MAX_ENTRY_BYTES): string
+    public function readEntry(string $path, string $entry, ?int $maxBytes = null): string
     {
+        $maxBytes ??= (int) config('minepilot.zip_max_entry_bytes');
         if (! $this->isSafeName($entry)) {
             throw new InvalidAttachment(InvalidAttachment::UNSAFE_ENTRY);
         }

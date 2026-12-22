@@ -45,7 +45,8 @@ function spawnThree(): array
     $tool = new SpawnSubagentsTool($f->runner, new ToolActivity(new Clock(), $f->redactor));
     $f->running();
 
-    $f->store->update(SubagentFixtures::USER_ID, SubagentFixtures::SERVER_ID, function (ConversationState $s) use ($tool, $c): void {
+    $afterSave = null;
+    $f->store->update(SubagentFixtures::USER_ID, SubagentFixtures::SERVER_ID, function (ConversationState $s) use ($tool, $c, &$afterSave): void {
         $s->messages[] = new StoredMessage('m1', MessageRole::Assistant, 'Spawning', CarbonImmutable::now(), [new ToolCall('call_1', 'spawn_subagents', [])]);
         $result = $tool->run(new ToolContext($c->user, $c->server, $s, 'main', AgentRole::Main), ['tasks' => [
             ['role_label' => 'Logs', 'instructions' => 'analyse logs'],
@@ -53,14 +54,12 @@ function spawnThree(): array
             ['role_label' => 'Config', 'instructions' => 'analyse config'],
         ]]);
         $s->messages[] = new StoredMessage('m2', MessageRole::Tool, $result->forAi, CarbonImmutable::now(), toolCallId: 'call_1');
+        $afterSave = $result->afterSave;
     });
+    Bus::assertNotDispatched(RunSubagentJob::class); // nothing is queued before the state is saved
+    ($afterSave)();
 
-    $jobs = [];
-    Bus::assertBatched(function ($batch) use (&$jobs): bool {
-        $jobs = $batch->jobs->all();
-
-        return $batch->jobs->count() === 3;
-    });
+    $jobs = Bus::dispatched(RunSubagentJob::class)->values()->all();
     $state = $f->store->get(SubagentFixtures::USER_ID, SubagentFixtures::SERVER_ID);
 
     return [$f, $jobs, SubagentRunRef::fromState($state)];
@@ -164,14 +163,17 @@ test('test_a_failed_subagent_is_reported_as_failed_but_the_others_arrive', funct
     expect($text)->toContain('first ok')->toContain('third ok')->toContain('failed')->not->toContain('internal detail');
 });
 
-test('test_cancel_requested_blocks_delivery_and_resume', function () {
+test('test_stop_during_subagents_closes_the_run_without_resuming', function () {
     [$f, $jobs, $ref] = spawnThree();
     runAll($f, $jobs, (new FakeProviderAdapter())->queueText('a')->queueText('b')->queueText('c'));
     $f->store->update($ref->userId, $ref->serverId, fn (ConversationState $s) => $s->cancelRequested = true);
 
     finishAll($f, $jobs, $ref);
 
-    expect(toolMessages($f)[0]->text)->toContain('[subagents:running:')
+    $state = $f->store->get($ref->userId, $ref->serverId);
+    expect(toolMessages($f)[0]->text)->toBe(__('minepilot::chat.tools.skipped_stopped'))
+        ->and($state->runStatus)->toBe(RunStatus::Idle)
+        ->and($state->cancelRequested)->toBeFalse()
         ->and($f->resumes->calls)->toBe([]);
 });
 

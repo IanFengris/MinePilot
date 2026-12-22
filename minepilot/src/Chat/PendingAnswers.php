@@ -40,8 +40,12 @@ final class PendingAnswers
     /** @throws StalePendingAnswer */
     public function answerReadRequest(User $user, Server $server, ConversationRef $ref, string $pendingId, bool $allow): void
     {
-        $this->answer($user, $server, $ref, $pendingId, PendingType::ReadRequest, function (ConversationState $state, PendingInteraction $pending) use ($user, $server, $allow): void {
-            $paths = $allow ? $this->readablePaths($user, $server, $pending) : [];
+        // Permission checks may hit the database (detection), so they run BEFORE the conversation lock.
+        $checked = $allow ? $this->readablePaths($user, $server, $pendingId) : [];
+
+        $this->answer($user, $server, $ref, $pendingId, PendingType::ReadRequest, function (ConversationState $state, PendingInteraction $pending) use ($checked): void {
+            // Only paths that are both allowed now and on the card that is being answered.
+            $paths = array_values(array_intersect($checked, $this->cardPaths($pending)));
 
             if ($paths === []) {
                 $this->replies->resolve($state, __('minepilot::chat.replies.read_denied'));
@@ -84,15 +88,22 @@ final class PendingAnswers
      *
      * @return list<string>
      */
-    private function readablePaths(User $user, Server $server, PendingInteraction $pending): array
+    private function readablePaths(User $user, Server $server, string $pendingId): array
     {
-        $paths = [];
-        foreach ((array) ($pending->payload['paths'] ?? []) as $path) {
-            if (is_string($path) && $this->access->canRead($user, $server, $path)) {
-                $paths[] = $path;
-            }
+        $pending = $this->store->get($user->id, $server->id)?->pending;
+        if ($pending === null || $pending->id !== $pendingId) {
+            return [];
         }
 
-        return $paths;
+        return array_values(array_filter(
+            $this->cardPaths($pending),
+            fn (string $path): bool => $this->access->canRead($user, $server, $path),
+        ));
+    }
+
+    /** @return list<string> */
+    private function cardPaths(PendingInteraction $pending): array
+    {
+        return array_values(array_filter((array) ($pending->payload['paths'] ?? []), 'is_string'));
     }
 }

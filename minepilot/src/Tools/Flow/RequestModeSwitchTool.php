@@ -14,6 +14,7 @@ use MinePilot\Enums\PendingType;
 use MinePilot\Security\SecretRedactor;
 use MinePilot\Support\Clock;
 use MinePilot\Tools\Contracts\Tool;
+use MinePilot\Tools\ToolActivity;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
 
@@ -32,8 +33,11 @@ final class RequestModeSwitchTool implements Tool
     /** Key of the pending payload that holds the reason shown to the user. */
     public const PAYLOAD_REASON = 'reason';
 
-    public function __construct(private readonly SecretRedactor $redactor, private readonly Clock $clock)
-    {
+    public function __construct(
+        private readonly SecretRedactor $redactor,
+        private readonly Clock $clock,
+        private readonly ?ToolActivity $activity = null,
+    ) {
     }
 
     public function name(): string
@@ -74,6 +78,14 @@ final class RequestModeSwitchTool implements Tool
 
     /** @param array<string, mixed> $arguments */
     public function run(ToolContext $context, array $arguments): ToolResult
+    {
+        return $this->activity === null
+            ? $this->handle($context, $arguments)
+            : $this->activity->track($context, $this->name(), $arguments, fn (): ToolResult => $this->handle($context, $arguments));
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function handle(ToolContext $context, array $arguments): ToolResult
     {
         if (($arguments[self::PAYLOAD_TO] ?? null) !== ChatMode::Agent->value) {
             return new ToolResult(__('minepilot::chat.tools.request_mode_switch.invalid_target'), true);

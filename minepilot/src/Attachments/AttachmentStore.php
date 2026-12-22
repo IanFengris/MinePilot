@@ -95,6 +95,81 @@ final class AttachmentStore
         $this->disk()->deleteDirectory($this->directory($userId, $serverId));
     }
 
+    /** Removes one attachment (content and metadata); anything that is not a UUID is ignored. */
+    public function delete(int $userId, int $serverId, string $id): void
+    {
+        if (! Str::isUuid($id)) {
+            return;
+        }
+
+        $path = $this->directory($userId, $serverId).'/'.$id;
+        $this->disk()->delete([$path, $path.self::META_SUFFIX]);
+    }
+
+    /** Every attachment of the user, whatever server it belongs to (logout purge; needs no cache index). */
+    public function deleteAllForUser(int $userId): void
+    {
+        $this->disk()->deleteDirectory(self::ROOT.'/'.$userId);
+    }
+
+    /** Bytes of all stored attachment files (metadata files not counted) of the user, over all servers. */
+    public function bytesForUser(int $userId): int
+    {
+        $bytes = 0;
+        foreach ($this->disk()->allFiles(self::ROOT.'/'.$userId) as $file) {
+            if (! str_ends_with($file, self::META_SUFFIX)) {
+                $bytes += (int) $this->disk()->size($file);
+            }
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Every (user, server) pair that has attachments on disk.
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    public function owners(): array
+    {
+        $owners = [];
+        foreach ($this->disk()->directories(self::ROOT) as $userDir) {
+            foreach ($this->disk()->directories($userDir) as $serverDir) {
+                $owners[] = [(int) basename($userDir), (int) basename($serverDir)];
+            }
+        }
+
+        return $owners;
+    }
+
+    /**
+     * Deletes the attachments of one (user, server) whose files were last written before $cutoff (unix time),
+     * except the ids in $keepIds. Removes the directory when nothing is left.
+     *
+     * @param  list<string>  $keepIds
+     * @return int attachments deleted
+     */
+    public function pruneOlderThan(int $userId, int $serverId, int $cutoff, array $keepIds): int
+    {
+        $directory = $this->directory($userId, $serverId);
+        $deleted = 0;
+
+        foreach ($this->disk()->files($directory) as $file) {
+            $id = basename($file, self::META_SUFFIX);
+            if (in_array($id, $keepIds, true) || $this->disk()->lastModified($file) >= $cutoff) {
+                continue;
+            }
+            $this->disk()->delete($file);
+            $deleted += str_ends_with($file, self::META_SUFFIX) ? 0 : 1;
+        }
+
+        if ($this->disk()->files($directory) === []) {
+            $this->disk()->deleteDirectory($directory);
+        }
+
+        return $deleted;
+    }
+
     private function directory(int $userId, int $serverId): string
     {
         return self::ROOT.'/'.$userId.'/'.$serverId;

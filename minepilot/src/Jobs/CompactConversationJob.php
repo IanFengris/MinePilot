@@ -25,12 +25,16 @@ final class CompactConversationJob implements ShouldQueue
     /** Pelican's worker runs with --tries=3; one summary attempt is enough, the user can click again. */
     public int $tries = 1;
 
+    /** Seconds the worker lets one summary run (config compaction_job_timeout_seconds); set in the constructor. */
+    public int $timeout;
+
     public function __construct(
         public readonly int $userId,
         public readonly int $serverId,
         public readonly string $conversationId,
         public readonly string $runId,
     ) {
+        $this->timeout = (int) config('minepilot.compaction_job_timeout_seconds');
         $this->onQueue((string) config('minepilot.queue'));
     }
 

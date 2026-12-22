@@ -6,11 +6,19 @@ declare(strict_types=1);
 
 namespace MinePilot\Agents;
 
-/** What SubagentRunner::start() created: the batch token and the agent ids, in task order. */
+use MinePilot\Jobs\RunSubagentJob;
+
+/**
+ * What SubagentRunner::start() prepared: the token, the agent ids in task order and the jobs that are
+ * NOT queued yet. They are queued by SubagentRunner::dispatch() after the events and the placeholder were saved.
+ */
 final readonly class SubagentLaunch
 {
-    /** @param list<string> $agentIds */
-    public function __construct(public string $token, public array $agentIds)
+    /**
+     * @param  list<string>  $agentIds
+     * @param  list<RunSubagentJob>  $jobs
+     */
+    public function __construct(public SubagentRunRef $ref, public string $token, public array $agentIds, public array $jobs)
     {
     }
 }

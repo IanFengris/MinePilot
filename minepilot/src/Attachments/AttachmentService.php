@@ -18,6 +18,7 @@ use MinePilot\Attachments\Exceptions\InvalidAttachment;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Conversation\ReadGrant;
+use MinePilot\Security\SecretRedactor;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Support\Clock;
 
@@ -40,6 +41,7 @@ final class AttachmentService
         private readonly ServerGateway $gateway,
         private readonly ConversationStore $conversations,
         private readonly Clock $clock,
+        private readonly SecretRedactor $redactor,
     ) {
     }
 
@@ -59,6 +61,7 @@ final class AttachmentService
         $kind = $this->validator->kindOrFail($name);
         $this->validator->assertSize((int) $file->getSize());
         $this->validator->assertRoom($this->store->count($user->id, $server->id));
+        $this->validator->assertQuota($this->store->bytesForUser($user->id), (int) $file->getSize());
 
         $mime = $this->validator->sniff($realPath);
         $contents = (string) file_get_contents($realPath);
@@ -84,8 +87,10 @@ final class AttachmentService
         }
         $this->validator->assertRoom($this->store->count($user->id, $server->id));
 
-        $contents = $this->gateway->readFile($server, $path);
+        // Only the text the AI may see is copied: redacted before it touches the panel disk, and subject to the same TTL.
+        $contents = $this->redactor->redactFile($path, $this->gateway->readFile($server, $path));
         $this->validator->assertSize(strlen($contents));
+        $this->validator->assertQuota($this->store->bytesForUser($user->id), strlen($contents));
 
         $attachment = $this->store->put($user->id, $server->id, AttachmentKind::Text, $name, self::TEXT_MIME, $contents, $path);
         $this->grantRead($user, $server, $path);
@@ -136,10 +141,22 @@ final class AttachmentService
         return $preview;
     }
 
-    /** Called when the conversation is deleted (new conversation, logout, TTL purge). */
+    /** Drops one not-yet-wanted attachment (e.g. a secret file picked by mistake). Own directory only. */
+    public function remove(User $user, Server $server, string $attachmentId): void
+    {
+        $this->store->delete($user->id, $server->id, $attachmentId);
+    }
+
+    /** Called when the conversation is deleted (new conversation). Frees the count and byte quota of that server. */
     public function deleteForConversation(int $userId, int $serverId): void
     {
         $this->store->deleteAll($userId, $serverId);
+    }
+
+    /** Logout: everything of the user, found by directory and not by the cache index. */
+    public function deleteForUser(int $userId): void
+    {
+        $this->store->deleteAllForUser($userId);
     }
 
     private function grantRead(User $user, Server $server, string $path): void

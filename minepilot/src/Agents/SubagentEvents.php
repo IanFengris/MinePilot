@@ -28,6 +28,12 @@ final class SubagentEvents
     {
     }
 
+    /** A new token of one spawn call. It starts with the run id, so events can be told apart per run. */
+    public function newToken(string $runId): string
+    {
+        return $runId.'.'.Str::uuid();
+    }
+
     public function eventId(string $token, string $agentId): string
     {
         return $token.':'.$agentId;
@@ -69,16 +75,38 @@ final class SubagentEvents
         return null;
     }
 
-    /** True while at least one subagent event is still running. */
+    /**
+     * True while a subagent event OF THE CURRENT RUN is still running. Events of an older run (after Stop and a
+     * new message) never block the new run: their token starts with another run id.
+     */
     public function hasRunning(ConversationState $state): bool
     {
         foreach ($state->activity as $event) {
-            if ($event->type === ActivityType::Subagent && ! $event->status->isFinished()) {
+            if ($event->type === ActivityType::Subagent && ! $event->status->isFinished() && str_starts_with($event->id, $state->runId.'.')) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** Closes every unfinished subagent event of an older run as cancelled (called when a new run starts). */
+    public function cancelUnfinished(ConversationState $state): void
+    {
+        foreach ($state->activity as $event) {
+            if ($event->type === ActivityType::Subagent && ! $event->status->isFinished()) {
+                $this->finish($state, $event->id, ActivityStatus::Cancelled);
+            }
+        }
+    }
+
+    /** Removes the events of one token (a spawn whose jobs could not be queued). */
+    public function forget(ConversationState $state, string $token): void
+    {
+        $state->activity = array_values(array_filter(
+            $state->activity,
+            fn (ActivityEvent $event): bool => ! str_starts_with($event->id, $token.':'),
+        ));
     }
 
     /** Number of subagent events so far; used to number new agents `sub-<n>` without collisions. */

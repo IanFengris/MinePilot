@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Agents;
 
+use Closure;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use MinePilot\Agents\Contracts\SubagentStepper;
@@ -34,11 +35,12 @@ final class SubagentLoop
     ) {
     }
 
-    public function run(SubagentRunRef $ref, string $token, SubagentTask $task): void
+    /** @param ?Closure $beat called before every step (job heartbeat) */
+    public function run(SubagentRunRef $ref, string $token, SubagentTask $task, ?Closure $beat = null): void
     {
         try {
             $this->seed($ref, $task);
-            [$status, $note] = $this->loop($ref, $task);
+            [$status, $note] = $this->loop($ref, $task, $beat);
             $this->finish($ref, $token, $task, $status, $note);
         } catch (StaleRun) {
             // SECURITY: the conversation was stopped, replaced or deleted; leave it exactly as it is.
@@ -61,7 +63,7 @@ final class SubagentLoop
     }
 
     /** @return array{0: ActivityStatus, 1: ?string} */
-    private function loop(SubagentRunRef $ref, SubagentTask $task): array
+    private function loop(SubagentRunRef $ref, SubagentTask $task, ?Closure $beat): array
     {
         $max = (int) config('minepilot.subagent_max_steps');
         for ($step = 0; $step < $max; $step++) {
@@ -73,6 +75,9 @@ final class SubagentLoop
                 return [ActivityStatus::Cancelled, null];
             }
 
+            if ($beat !== null) {
+                $beat();
+            }
             $outcome = $this->stepper->step($ref->userId, $ref->serverId, $ref->conversationId, $ref->runId, $task->agentId);
             if ($outcome !== StepOutcome::Continue) {
                 return [$this->statusFor($outcome), $outcome === StepOutcome::Failed ? __('minepilot::agents.errors.step_failed') : null];

@@ -9,6 +9,8 @@ namespace MinePilot\Conversation\Context;
 use App\Models\Server;
 use App\Models\User;
 use MinePilot\Access\AccessGuard;
+use MinePilot\Agents\DelegationPolicy;
+use MinePilot\Conversation\Compactor;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Detection\Dto\DetectedServer;
 use MinePilot\Detection\MinecraftDetector;
@@ -21,8 +23,8 @@ use MinePilot\Security\SecretRedactor;
 use MinePilot\Support\PromptLibrary;
 
 /**
- * Assembles the system prompt: main.md + mode prompt + software prompt + security_rules.md + the structured
- * state block + the server summary, then redacts the whole text. Prompts come from resources/prompts only.
+ * Assembles the system prompt: main.md + mode prompt + delegation (main only) + software prompt + security_rules.md + the structured
+ * state block + the server summary (+ the compaction summary, main only), then redacts the whole text. Prompts come from resources/prompts only.
  */
 final class SystemPromptBuilder
 {
@@ -39,6 +41,7 @@ final class SystemPromptBuilder
         private readonly MinecraftDetector $detector,
         private readonly AccessGuard $access,
         private readonly SecretRedactor $redactor,
+        private readonly DelegationPolicy $delegation,
     ) {
     }
 
@@ -54,6 +57,17 @@ final class SystemPromptBuilder
             $this->state->build($state),
             $this->facts->build($server, $detected),
         ];
+        // The summary is derived from untrusted text, so it is quoted as data here, never sent as a user message.
+        if ($role === AgentRole::Main && $state->summary !== null && $state->summary !== '') {
+            $parts[] = __('minepilot::chat.context.summary', [
+                'summary' => Compactor::summaryAsData($this->redactor->redactText($state->summary)),
+            ]);
+        }
+        // Only the main agent may delegate; '' for every other role.
+        $delegation = $this->delegation->instruction($role);
+        if ($delegation !== '') {
+            array_splice($parts, 2, 0, [$delegation]);
+        }
 
         return $this->redactor->redactText(implode("\n\n", $parts));
     }

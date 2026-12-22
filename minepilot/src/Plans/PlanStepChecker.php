@@ -9,8 +9,10 @@ namespace MinePilot\Plans;
 use App\Models\Server;
 use App\Models\User;
 use MinePilot\Access\PathGuard;
+use MinePilot\Conversation\Exclusions;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Plans\Exceptions\InvalidPlan;
+use MinePilot\Tools\Server\PathExcluded;
 
 /**
  * Checks one proposed step the way plan 8.4 step 2 asks: paths and permissions, then the handler's
@@ -51,6 +53,34 @@ final class PlanStepChecker
                     throw InvalidPlan::forStep($step->index, $step->type->value, new InvalidPlan('same_path_twice', ['path' => $path]));
                 }
                 $seen[$path] = true;
+            }
+        }
+    }
+
+    /**
+     * A plan may not touch a path the user excluded (a path or glob; R-3 S9). Checked on the AI's own steps.
+     *
+     * @param  list<PlanStep>  $steps
+     * @param  list<string>  $exclusions
+     *
+     * @throws InvalidPlan
+     */
+    public function assertNotExcluded(array $steps, array $exclusions): void
+    {
+        if ($exclusions === []) {
+            return;
+        }
+
+        foreach ($steps as $step) {
+            try {
+                foreach ($this->handlers->get($step->type)->paths($step) as $raw) {
+                    $path = $this->guard->assertAllowed($raw);
+                    if (Exclusions::matches($path, $exclusions)) {
+                        throw new PathExcluded($path);
+                    }
+                }
+            } catch (MinePilotException $e) {
+                throw InvalidPlan::forStep($step->index, $step->type->value, $e);
             }
         }
     }

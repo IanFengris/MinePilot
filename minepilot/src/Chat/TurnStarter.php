@@ -11,14 +11,17 @@ use App\Models\User;
 use Illuminate\Support\Str;
 use MinePilot\Agents\AgentStepDispatcher;
 use MinePilot\Agents\ProviderSource;
+use MinePilot\Agents\SubagentEvents;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\MessageRole;
+use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\ChatBusy;
 use MinePilot\Exceptions\InvalidChatInput;
 use MinePilot\Exceptions\NoAiConnection;
+use MinePilot\Models\AiConnection;
 use MinePilot\Plans\ConversationRef;
 use MinePilot\Plans\PlanService;
 use MinePilot\Security\SecretRedactor;
@@ -39,6 +42,7 @@ final class TurnStarter
         private readonly AgentStepDispatcher $dispatcher,
         private readonly SecretRedactor $redactor,
         private readonly Clock $clock,
+        private readonly SubagentEvents $subagents,
     ) {
     }
 
@@ -53,6 +57,7 @@ final class TurnStarter
         $connection = $this->providers->connectionFor($user) ?? throw new NoAiConnection();
 
         $current = $this->store->getOrCreate($user->id, $server->id);
+        $this->assertFree($current); // before superseding anything: a refused message changes nothing
         if ($current->pending !== null || $current->openPlan() !== null) {
             $this->plans->supersedeOpenPlans($user, $server, ConversationRef::of($current));
         }
@@ -65,11 +70,15 @@ final class TurnStarter
             attachmentIds: array_slice(array_values(array_unique($attachmentIds)), 0, (int) config('minepilot.max_attachments_per_message')),
         );
 
-        $state = $this->store->update($user->id, $server->id, function (ConversationState $state) use ($message, $connection): void {
-            if ($state->runStatus === RunStatus::Running || $state->runStatus === RunStatus::Executing) {
-                throw new ChatBusy();
-            }
+        $this->dispatcher->dispatchFor($this->newRun($user, $server, $message, $connection));
+    }
+
+    private function newRun(User $user, Server $server, StoredMessage $message, AiConnection $connection): ConversationState
+    {
+        return $this->store->update($user->id, $server->id, function (ConversationState $state) use ($message, $connection): void {
+            $this->assertFree($state);
             $this->replies->resolve($state, __('minepilot::chat.replies.superseded'));
+            $this->subagents->cancelUnfinished($state);
             $state->messages[] = $message;
             $state->provider = $connection->provider;
             $state->runStatus = RunStatus::Running;
@@ -78,8 +87,24 @@ final class TurnStarter
             // A new run id ends every job and every approval card of the previous run (decision 7).
             $state->runId = (string) Str::uuid();
         });
+    }
 
-        $this->dispatcher->dispatchFor($state);
+    /**
+     * No new run while a job may still write: the agent runs, a Stop is being processed, or an approved plan
+     * is waiting for or inside its execution (R-3 S4; this also closes the gap right after "Approve").
+     *
+     * @throws ChatBusy
+     */
+    private function assertFree(ConversationState $state): void
+    {
+        if ($state->runStatus->isBusy()) {
+            throw new ChatBusy();
+        }
+        foreach ($state->plans as $plan) {
+            if ($plan->status === PlanStatus::Approved || $plan->status === PlanStatus::Executing) {
+                throw new ChatBusy();
+            }
+        }
     }
 
     /** @param list<string> $attachmentIds */

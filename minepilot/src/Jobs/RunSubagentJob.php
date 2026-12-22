@@ -6,10 +6,10 @@ declare(strict_types=1);
 
 namespace MinePilot\Jobs;
 
-use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use MinePilot\Agents\SubagentCompletion;
 use MinePilot\Agents\SubagentLoop;
 use MinePilot\Agents\SubagentRunRef;
 use MinePilot\Agents\SubagentTask;
@@ -17,11 +17,11 @@ use Throwable;
 
 /**
  * Queue entry point of one subagent. Carries (userId, serverId, conversationId, runId) like every job
- * (decision 7); SubagentLoop aborts when they no longer match the stored conversation. No logic of its own.
+ * (decision 7); SubagentLoop aborts when they no longer match the stored conversation. Keeps a heartbeat
+ * while it works and reports its end to SubagentCompletion, which finishes the spawn call.
  */
 final class RunSubagentJob implements ShouldQueue
 {
-    use Batchable;
     use InteractsWithQueue;
     use Queueable;
 
@@ -31,6 +31,7 @@ final class RunSubagentJob implements ShouldQueue
     /** Seconds; must cover subagent_max_steps AI round trips (config subagent_job_timeout_seconds). */
     public int $timeout;
 
+    /** @param list<string> $agentIds every agent of the same spawn call */
     public function __construct(
         public readonly int $userId,
         public readonly int $serverId,
@@ -38,24 +39,46 @@ final class RunSubagentJob implements ShouldQueue
         public readonly string $runId,
         public readonly string $token,
         public readonly SubagentTask $task,
+        public readonly array $agentIds,
     ) {
         $this->onQueue((string) config('minepilot.queue'));
-        $this->timeout = (int) config('minepilot.subagent_job_timeout_seconds');
+        $this->timeout = JobTimeouts::subagent();
     }
 
-    public function handle(SubagentLoop $loop): void
+    public function handle(SubagentLoop $loop, SubagentCompletion $completion, JobHeartbeat $heartbeat): void
     {
-        if ($this->batch()?->cancelled()) {
+        $ref = $this->ref();
+        // No counter: the spawn was rolled back or expired. No claim: a copy of this job is already working.
+        if (! $completion->isActive($ref, $this->token) || ! $heartbeat->claim($this->conversationId, $this->heartbeatId())) {
             return;
         }
 
-        $loop->run($this->ref(), $this->token, $this->task);
+        try {
+            $loop->run($ref, $this->token, $this->task, fn () => $heartbeat->beat($this->conversationId, $this->heartbeatId()));
+        } finally {
+            $heartbeat->clear($this->conversationId, $this->heartbeatId());
+        }
+
+        $completion->done($ref, $this->token, $this->task->agentId, $this->agentIds);
     }
 
-    /** The queue killed the job (timeout or crash): close its activity event so the main agent is not left waiting. */
+    /** The queue gave up on the job: close its activity event so the main agent is not left waiting. */
     public function failed(Throwable $exception): void
     {
+        // exception to plan 2.2: Laravel cannot inject into failed().
+        $heartbeat = app(JobHeartbeat::class);
+        if ($heartbeat->stillRunning($exception, $this->conversationId, $this->heartbeatId())) {
+            return; // only re-delivered after retry_after; the first copy is still working (R-3 B2)
+        }
+        $heartbeat->clear($this->conversationId, $this->heartbeatId());
+
         app(SubagentLoop::class)->abandon($this->ref(), $this->token, $this->task);
+        app(SubagentCompletion::class)->done($this->ref(), $this->token, $this->task->agentId, $this->agentIds);
+    }
+
+    private function heartbeatId(): string
+    {
+        return $this->token.':'.$this->task->agentId;
     }
 
     private function ref(): SubagentRunRef

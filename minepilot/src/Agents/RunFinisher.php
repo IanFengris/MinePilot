@@ -35,8 +35,10 @@ final class RunFinisher
     public function idle(RunRef $ref): ConversationState
     {
         return $this->guard->mutate($ref, static function (ConversationState $state) use ($ref): void {
-            if ($ref->isMain() && $state->runStatus === RunStatus::Running) {
+            // Cancelling too: a Stop that landed after the answer was applied has nothing left to stop.
+            if ($ref->isMain() && ($state->runStatus === RunStatus::Running || $state->runStatus === RunStatus::Cancelling)) {
                 $state->runStatus = RunStatus::Idle;
+                $state->cancelRequested = false;
             }
         });
     }

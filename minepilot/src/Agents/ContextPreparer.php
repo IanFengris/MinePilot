@@ -8,6 +8,7 @@ namespace MinePilot\Agents;
 
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use MinePilot\Ai\Dto\ModelInfo;
 use MinePilot\Conversation\BuiltContext;
 use MinePilot\Conversation\Compactor;
@@ -15,6 +16,7 @@ use MinePilot\Conversation\ContextBuilder;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\TokenCounter;
 use MinePilot\Enums\AgentRole;
+use MinePilot\Support\CacheKeys;
 
 /**
  * Builds the context of one step and, for the main agent, compacts the conversation first when it fills the
@@ -22,6 +24,9 @@ use MinePilot\Enums\AgentRole;
  */
 final class ContextPreparer
 {
+    /** Seconds without a new automatic attempt after a compaction that stored nothing. */
+    private const BACKOFF_SECONDS = 300;
+
     public function __construct(
         private readonly ContextBuilder $builder,
         private readonly TokenCounter $tokens,
@@ -33,8 +38,12 @@ final class ContextPreparer
     /** @throws StaleAgentRun when the conversation was replaced while compacting */
     public function prepare(RunRef $ref, ConversationState $state, User $user, Server $server, AgentRole $role, ModelInfo $model): BuiltContext
     {
-        if ($ref->isMain() && $this->tokens->needsCompaction($state, $model) && $this->compactor->compact($ref->userId, $ref->serverId, $ref->conversationId, $ref->runId)) {
-            $state = $this->guard->current($ref) ?? throw new StaleAgentRun();
+        if ($ref->isMain() && $this->tokens->needsCompaction($state, $model) && ! Cache::has(CacheKeys::compactionBackoff($ref->conversationId))) {
+            if ($this->compactor->compact($ref->userId, $ref->serverId, $ref->conversationId, $ref->runId)) {
+                $state = $this->guard->current($ref) ?? throw new StaleAgentRun();
+            } else {
+                Cache::put(CacheKeys::compactionBackoff($ref->conversationId), true, self::BACKOFF_SECONDS);
+            }
         }
 
         return $this->builder->build($state, $server, $user, $role, $ref->agentId, $model);

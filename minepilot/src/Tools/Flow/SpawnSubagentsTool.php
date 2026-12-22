@@ -99,11 +99,15 @@ final class SpawnSubagentsTool implements Tool
 
         $launch = $this->runner->start($context->state, $specs);
 
-        return new ToolResult(__('minepilot::agents.tool.started', [
-            'count' => count($launch->agentIds),
-            'ids' => implode(', ', $launch->agentIds),
-            'marker' => SubagentMarkers::running($launch->token),
-        ]));
+        // The jobs are queued by ToolRunner after this result and the running events are saved (R-3 B1/S1).
+        return new ToolResult(
+            __('minepilot::agents.tool.started', [
+                'count' => count($launch->agentIds),
+                'ids' => implode(', ', $launch->agentIds),
+                'marker' => SubagentMarkers::running($launch->token),
+            ]),
+            afterSave: fn () => $this->runner->dispatch($launch),
+        );
     }
 
     private function error(string $message): ToolResult

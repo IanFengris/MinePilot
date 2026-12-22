@@ -20,7 +20,7 @@ use MinePilot\Security\SecretRedactor;
 use MinePilot\Security\UntrustedContent;
 
 /**
- * Turns stored messages into provider messages: the summary first, then everything after summarizedUntil
+ * Turns stored messages into provider messages: everything after summarizedUntil
  * (main agent) or the agent's own list (subagent). Redacts every text and tool argument, adds attachments to
  * the user message they belong to and repairs tool call pairs. Read-only.
  */
@@ -47,9 +47,9 @@ final class ContextMessages
         }
         $messages = $this->pairs->repair($messages);
 
-        if ($isMain && $state->summary !== null && $state->summary !== '') {
-            $summary = $this->redactor->redactText($state->summary);
-            array_unshift($messages, new Message(MessageRole::User, __('minepilot::chat.context.summary', ['summary' => $summary])));
+        // The summary is in the system prompt. Some providers refuse a history that starts with the assistant.
+        if ($isMain && $state->summary !== null && ($messages === [] || $messages[0]->role !== MessageRole::User)) {
+            array_unshift($messages, new Message(MessageRole::User, __('minepilot::chat.context.continue')));
         }
 
         return $messages;
@@ -73,15 +73,19 @@ final class ContextMessages
         }
 
         $images = [];
-        try {
-            $contents = $this->attachments->forMessage($user, $server, $stored->attachmentIds, $model);
-        } catch (MinePilotException) {
-            $contents = []; // an attachment that no longer exists must not break the conversation
+        $contents = [];
+        foreach ($stored->attachmentIds as $id) {
+            try {
+                $contents = [...$contents, ...$this->attachments->forMessage($user, $server, [$id], $model)];
+            } catch (MinePilotException) {
+                // One attachment that no longer exists must not break the conversation or hide the others.
+            }
         }
 
         foreach ($contents as $content) {
+            $name = $this->redactor->redactText($content->name);
             if ($content->text !== null) {
-                $text .= "\n\n".UntrustedContent::wrap(__('minepilot::chat.context.attachment_source', ['name' => $content->name]), $content->text);
+                $text .= "\n\n".UntrustedContent::wrap(__('minepilot::chat.context.attachment_source', ['name' => $name]), $content->text);
             }
             if ($content->note !== null) {
                 $text .= "\n".__('minepilot::chat.context.attachment_note', ['name' => $content->name, 'note' => $content->note]);
@@ -100,6 +104,7 @@ final class ContextMessages
         $json = json_encode($call->arguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $decoded = $json === false ? null : json_decode($this->redactor->redactText($json), true);
 
-        return new ToolCall($call->id, $call->name, is_array($decoded) ? $decoded : $call->arguments);
+        // SECURITY: never fall back to the raw arguments when redaction broke the JSON.
+        return new ToolCall($call->id, $call->name, is_array($decoded) ? $decoded : ['note' => __('minepilot::chat.context.arguments_removed')]);
     }
 }

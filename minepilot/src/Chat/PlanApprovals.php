@@ -9,17 +9,24 @@ namespace MinePilot\Chat;
 use App\Models\Server;
 use App\Models\User;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use MinePilot\Agents\AgentStepDispatcher;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
+use MinePilot\Conversation\StoredMessage;
+use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\PendingType;
+use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\StalePendingAnswer;
 use MinePilot\Jobs\ExecutePlanJob;
 use MinePilot\Plans\ApprovalService;
 use MinePilot\Plans\ConversationRef;
 use MinePilot\Plans\Plan;
+use MinePilot\Support\Clock;
 use MinePilot\Tools\Flow\ProposePlanTool;
+use Throwable;
 
 /**
  * Approve and reject a plan (flow 8.4 step 8). The checks live in ApprovalService (user, server, status, hash,
@@ -34,6 +41,7 @@ final class PlanApprovals
         private readonly PendingReplies $replies,
         private readonly Dispatcher $bus,
         private readonly AgentStepDispatcher $dispatcher,
+        private readonly Clock $clock,
     ) {
     }
 
@@ -56,15 +64,43 @@ final class PlanApprovals
             return; // the conversation was deleted meanwhile: there is nothing left to execute
         }
 
-        $this->bus->dispatch(new ExecutePlanJob(
-            $user->id,
-            $server->id,
-            $state->id,
-            $state->runId,
-            $plan->id,
-            $plan->hash,
-            (string) $plan->executionId,
-        ));
+        $this->queueExecution($user, $server, $state, $plan);
+    }
+
+    /** An approved plan must always have a job: if queueing fails, the plan is failed and the user is told. */
+    private function queueExecution(User $user, Server $server, ConversationState $state, Plan $plan): void
+    {
+        try {
+            $this->bus->dispatch(new ExecutePlanJob(
+                $user->id,
+                $server->id,
+                $state->id,
+                $state->runId,
+                $plan->id,
+                $plan->hash,
+                (string) $plan->executionId,
+            ));
+        } catch (Throwable $error) {
+            Log::channel((string) config('minepilot.log_channel'))->error('minepilot execution not queued', [
+                'conversation_id' => $state->id, 'exception' => $error::class,
+            ]);
+            $this->failExecution($user, $server, ConversationRef::of($state), $plan);
+        }
+    }
+
+    private function failExecution(User $user, Server $server, ConversationRef $ref, Plan $plan): void
+    {
+        $message = new StoredMessage((string) Str::uuid(), MessageRole::Assistant, __('minepilot::chat.errors.dispatch_failed'), $this->clock->now());
+
+        $this->store->updateIfExists($user->id, $server->id, static function (ConversationState $state) use ($ref, $plan, $message): void {
+            if (! $ref->matches($state)) {
+                return;
+            }
+            $state->plans[$plan->id] = $plan->withStatus(PlanStatus::Failed);
+            $state->messages[] = $message;
+            $state->runStatus = RunStatus::Failed;
+            $state->cancelRequested = false;
+        });
     }
 
     /** @throws \MinePilot\Exceptions\PlanNotApprovable */

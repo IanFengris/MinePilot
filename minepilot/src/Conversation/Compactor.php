@@ -14,6 +14,7 @@ use MinePilot\Enums\ActivityStatus;
 use MinePilot\Enums\ActivityType;
 use MinePilot\Exceptions\ProviderError;
 use MinePilot\Security\SecretRedactor;
+use MinePilot\Security\UntrustedContent;
 use MinePilot\Support\Clock;
 use MinePilot\Support\PromptLibrary;
 
@@ -48,7 +49,11 @@ final class Compactor
         }
 
         $from = $state->summarizedUntil;
-        $transcript = $this->transcripts->build($state->summary, array_slice($state->messages, $from, $until - $from));
+        $slice = array_slice($state->messages, $from, $until - $from);
+        // The transcript is capped; only the messages that fit are summarised now, the rest on the next round.
+        $slice = array_slice($slice, 0, $this->transcripts->fitCount($state->summary, $slice));
+        $until = $from + count($slice);
+        $transcript = $this->transcripts->build($state->summary, $slice);
 
         try {
             $summary = $this->model->summarize($userId, $this->prompts->get('compaction'), $transcript);
@@ -60,6 +65,16 @@ final class Compactor
         }
 
         return $this->store($userId, $serverId, $conversationId, $runId, $from, $until, $this->redactor->redactText($summary));
+    }
+
+    /**
+     * The summary as the model must see it: quoted DATA, labelled as a note of an earlier assistant turn. The
+     * context builder puts this text into an assistant- or system-role message, never into a user-role message,
+     * so the summary cannot speak with the user's authority (rule 7).
+     */
+    public static function summaryAsData(string $summary): string
+    {
+        return UntrustedContent::wrap(__('minepilot::compaction.summary_source'), $summary);
     }
 
     private function store(int $userId, int $serverId, string $conversationId, string $runId, int $from, int $until, string $summary): bool

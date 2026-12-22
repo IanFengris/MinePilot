@@ -5,6 +5,9 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use MinePilot\Support\CacheKeys;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Listeners\PurgeConversationsOnLogout;
 use MinePilot\Tests\Feature\Chat\ChatFixture as F;
@@ -50,4 +53,33 @@ test('test_a_job_that_was_running_at_logout_ends_without_a_trace', function () {
     expect($outcome)->toBe(MinePilot\Agents\StepOutcome::Stopped)
         ->and($f->store()->get($f->user->id, $f->server->id))->toBeNull()
         ->and($f->adapter->requests)->toBe([]);
+});
+
+test('test_logout_removes_every_attachment_even_when_the_cache_index_is_gone', function () {
+    Storage::fake('local');
+    $f = F::make();
+    Storage::disk('local')->put("minepilot/attachments/{$f->user->id}/999/orphan", 'x');
+    Storage::disk('local')->put('minepilot/attachments/1/999/foreign', 'x');
+    Cache::forget(CacheKeys::userIndex($f->user->id));
+
+    app(PurgeConversationsOnLogout::class)->handle(new Logout('web', $f->user));
+
+    Storage::disk('local')->assertMissing("minepilot/attachments/{$f->user->id}/999/orphan");
+    Storage::disk('local')->assertExists('minepilot/attachments/1/999/foreign');
+});
+
+// Waits for the real 10 second lock timeout of the store.
+test('test_logout_survives_a_held_conversation_lock_and_still_deletes', function () {
+    Storage::fake('local');
+    $f = F::make();
+    $f->store()->update($f->user->id, $f->server->id, static fn () => null);
+    Storage::disk('local')->put("minepilot/attachments/{$f->user->id}/{$f->server->id}/file", 'x');
+    $lock = Cache::lock(CacheKeys::conversationLock($f->user->id, $f->server->id), 60);
+    expect($lock->get())->toBeTrue();
+
+    app(PurgeConversationsOnLogout::class)->handle(new Logout('web', $f->user));
+
+    expect($f->store()->get($f->user->id, $f->server->id))->toBeNull();
+    Storage::disk('local')->assertMissing("minepilot/attachments/{$f->user->id}/{$f->server->id}/file");
+    $lock->release();
 });

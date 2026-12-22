@@ -16,7 +16,7 @@ use MinePilot\Conversation\ConversationStore;
  */
 final class RunGuard
 {
-    public function __construct(private readonly ConversationStore $store)
+    public function __construct(private readonly ConversationStore $store, private readonly StateTrimmer $trimmer = new StateTrimmer())
     {
     }
 
@@ -35,14 +35,16 @@ final class RunGuard
      */
     public function mutate(RunRef $ref, callable $change): ConversationState
     {
+        $trimmer = $this->trimmer;
         $saved = $this->store->updateIfExists(
             $ref->userId,
             $ref->serverId,
-            static function (ConversationState $state) use ($ref, $change): void {
+            static function (ConversationState $state) use ($ref, $change, $trimmer): void {
                 if (! $ref->matches($state)) {
                     throw new StaleAgentRun();
                 }
                 $change($state);
+                $trimmer->trim($state);
             },
         );
 

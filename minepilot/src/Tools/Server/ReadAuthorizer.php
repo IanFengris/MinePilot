@@ -8,6 +8,7 @@ namespace MinePilot\Tools\Server;
 
 use MinePilot\Access\AccessGuard;
 use MinePilot\Access\PathGuard;
+use MinePilot\Conversation\Exclusions;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Exceptions\AccessDenied;
 use MinePilot\Exceptions\PathNotAllowed;
@@ -29,12 +30,17 @@ final class ReadAuthorizer
     /**
      * @return string the normalized, root-relative path the tool may read
      *
-     * @throws PathNotAllowed|AccessDenied|ServerNotSupported|ReadGrantMissing
+     * @throws PathNotAllowed|AccessDenied|ServerNotSupported|ReadGrantMissing|PathExcluded
      */
     public function authorize(ToolContext $context, string $path, AiPermission $permission = AiPermission::FileRead): string
     {
         $normalized = $this->paths->assertAllowed($path);
         $this->access->assert($context->user, $context->server, $permission);
+
+        // SECURITY: an exclusion (set by the user, or by the plan the user approved) beats every read grant.
+        if (Exclusions::matches($normalized, $context->state->exclusions)) {
+            throw new PathExcluded($normalized);
+        }
 
         // SECURITY: private files stay private until the user said yes (R3). Grants are per conversation.
         if (! $context->state->hasReadGrant($normalized)) {
@@ -50,6 +56,10 @@ final class ReadAuthorizer
         try {
             $normalized = $this->paths->assertAllowed($path);
         } catch (PathNotAllowed) {
+            return null;
+        }
+
+        if (Exclusions::matches($normalized, $context->state->exclusions)) {
             return null;
         }
 

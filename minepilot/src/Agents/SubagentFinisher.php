@@ -11,6 +11,8 @@ use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Conversation\StoredMessage;
+use MinePilot\Enums\ActivityStatus;
+use MinePilot\Enums\ActivityType;
 use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Jobs\Contracts\ResumesAgent;
@@ -19,7 +21,7 @@ use MinePilot\Support\Clock;
 use MinePilot\Tools\Flow\SpawnSubagentsTool;
 
 /**
- * Last step of flow 8.7: once every subagent of a batch is finished, writes ONE tool result message with all
+ * Last step of flow 8.7: once every subagent of a spawn call is finished, writes ONE tool result message with all
  * reports (replacing the placeholder of the spawn_subagents call) and resumes the main agent. Does nothing
  * when the conversation or run changed, was cancelled, or the reports were already delivered.
  */
@@ -30,6 +32,7 @@ final class SubagentFinisher
         private readonly SubagentReportBuilder $reports,
         private readonly ResumesAgent $resumes,
         private readonly Clock $clock,
+        private readonly ActivityEvents $activity,
     ) {
     }
 
@@ -40,8 +43,13 @@ final class SubagentFinisher
         try {
             $this->store->updateIfExists($ref->userId, $ref->serverId, function (ConversationState $state) use ($ref, $token, $agentIds, &$deliver): void {
                 $ref->assertCurrent($state);
-                // SECURITY: after Stop/cancel nothing may be added to the conversation or resumed.
-                if ($state->cancelRequested || $state->runStatus !== RunStatus::Running) {
+                // SECURITY: after Stop nothing may be resumed; the run is closed to idle instead (S2).
+                if ($state->cancelRequested) {
+                    $this->close($state, $ref, $token);
+
+                    return;
+                }
+                if ($state->runStatus !== RunStatus::Running) {
                     throw new StaleRun();
                 }
                 $text = $this->reports->format($token, $this->reports->collect($state, $token, $agentIds));
@@ -54,6 +62,24 @@ final class SubagentFinisher
         if ($deliver) {
             $this->resumes->resume($ref->userId, $ref->serverId, $ref->conversationId, $ref->runId);
         }
+    }
+
+    /** Stop was pressed while subagents worked: answer the placeholder, record "stopped" and give the run back. */
+    private function close(ConversationState $state, SubagentRunRef $ref, string $token): void
+    {
+        try {
+            $this->deliver($state, $token, __('minepilot::chat.tools.skipped_stopped'));
+        } catch (StaleRun) {
+            // No call is waiting for these reports: only the run has to be closed.
+        }
+        $state->activity[] = $this->activity->instant(
+            new RunRef($ref->userId, $ref->serverId, $ref->conversationId, $ref->runId),
+            ActivityType::Stopped,
+            ActivityStatus::Cancelled,
+            __('minepilot::chat.activity.stopped'),
+        );
+        $state->runStatus = RunStatus::Idle;
+        $state->cancelRequested = false;
     }
 
     /** Returns false when the reports of this batch were already delivered. */

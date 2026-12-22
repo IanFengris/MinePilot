@@ -10,7 +10,48 @@ return [
         'title' => 'Activity',
         'agents' => 'Agents',
         'timeline' => 'Timeline',
+        'decisions' => 'Decisions',
         'files' => 'Files accessed',
         'changes' => 'Changes',
+        'usage' => 'Token usage',
+        'empty' => 'Nothing recorded yet.',
+    ],
+    'agents' => [
+        'main' => 'Main agent',
+        'events' => ':count events',
+        'failed' => ':count failed',
+        'running' => 'running',
+    ],
+    'timeline' => [
+        'started' => 'Started at :time',
+        'input' => 'Input',
+        'output' => 'Output',
+    ],
+    'decisions' => [
+        'source' => [
+            'assistant' => 'Assistant',
+            'reviewer' => 'Reviewer',
+        ],
+        'plan' => 'Plan: :title',
+    ],
+    'files' => [
+        'count' => ':count calls',
+        'failed' => ':count failed',
+    ],
+    'changes' => [
+        'no_permission' => 'You need permission to read this file to see its diff.',
+    ],
+    'usage' => [
+        'agent' => 'Agent',
+        'input' => 'Input tokens',
+        'output' => 'Output tokens',
+        'total' => 'Total',
+        'info' => 'For your information only. MinePilot sets no token limits.',
+        'message' => ':input in · :output out tokens',
+    ],
+    'duration' => [
+        'milliseconds' => ':count ms',
+        'seconds' => ':count s',
+        'minutes' => ':minutes min :seconds s',
     ],
 ];

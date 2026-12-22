@@ -280,4 +280,58 @@ return [
     'subagent_job_timeout_seconds' => 900,
     'subagent_text_max_chars' => 4000,
     'subagent_report_max_chars' => 20000,
+
+    // ---- R-3 review fixes (attachments, compaction, exclusions) ----
+
+    // Minutes an attachment stays on disk after it was stored (scheduled PruneAttachmentsJob). Attachments of
+    // messages in a live conversation are kept until that conversation ends.
+    'attachment_ttl_minutes' => 1440,
+
+    // Most bytes of attachments one user may keep on disk across all servers (50 MiB).
+    'max_attachment_total_bytes' => 52428800,
+
+    // Route middleware that throttles the upload endpoint (Laravel throttle syntax: attempts,minutes).
+    'attachment_upload_throttle' => 'throttle:30,1',
+
+    // ZipInspector: most entries listed, and the cap (bytes) for one entry read on demand.
+    'zip_max_entries' => 500,
+    'zip_max_entry_bytes' => 204800,
+
+    // Compaction: longest transcript (characters) sent to the summary model in one request. Older parts are cut.
+    'compaction_transcript_max_chars' => 60000,
+
+    // Seconds the "Compact now" job may run. At least ai_timeout_seconds plus slack.
+    'compaction_job_timeout_seconds' => 180,
+
+    // Most exclusions (paths or globs the user said not to touch) kept in a conversation's state.
+    'conversation_max_exclusions' => 100,
+
+    // ---- Activity dashboard (MC-18/19, MC-21) ----
+
+    // Longest text (characters) of one decision entry (assistant text or reviewer note) in the dashboard.
+    'activity_decision_chars' => 300,
+
+    // Most applied changes (each with a diff read from the server) listed in the dashboard.
+    'activity_changes_max' => 50,
+
+    // ---- R-3 review fixes (queue, heartbeat, state size) ----
+
+    // agent_step_timeout_seconds (above) is raised to at least 3 x ai_timeout_seconds + 60 in code: one step
+    // can hold the compaction call, the AI call and a propose_plan reviewer call, one after the other.
+
+    // Seconds a job heartbeat stays valid (raised in code to at least the step timeout). While it is fresh, the
+    // failed() hook of that job is ignored, because the queue only re-delivered a job that still runs.
+    'job_heartbeat_ttl_seconds' => 420,
+
+    // Smallest queue `retry_after` (seconds) the admin is told to configure. null = the longest MinePilot job
+    // timeout (agent step, subagent, plan execution, compaction). Pelican's default is 90, which is too low.
+    'queue_retry_after_min_seconds' => null,
+
+    // Finished activity events kept per conversation (oldest finished ones are dropped first; running events
+    // and subagent events always stay).
+    'activity_keep_events' => 300,
+
+    // Messages kept in the conversation state. Only messages that are already summarised are dropped, and never
+    // a tool call that has no result yet.
+    'conversation_max_messages' => 400,
 ];

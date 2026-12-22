@@ -18,6 +18,8 @@ use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\MinePilotException;
+use MinePilot\Plans\ConversationRef;
+use MinePilot\Plans\PlanService;
 use MinePilot\Security\SecretRedactor;
 use MinePilot\Support\Clock;
 use MinePilot\Tools\ToolContext;
@@ -36,6 +38,7 @@ final class ToolRunner
         private readonly RunGuard $guard,
         private readonly ToolGate $gate,
         private readonly SubagentRunner $subagents,
+        private readonly PlanService $plans,
         private readonly Transcript $transcript,
         private readonly SecretRedactor $redactor,
         private readonly RunFinisher $finisher,
@@ -60,7 +63,15 @@ final class ToolRunner
 
                 return StepOutcome::Stopped;
             }
-            if ($this->runOne($ref, $user, $server, $role, $state, $call)) {
+            $outcome = $this->runOne($ref, $user, $server, $role, $state, $call);
+            if ($outcome === StepOutcome::Stopped) {
+                // Stop landed while this tool ran (S3): nothing may pause the run or wait for the user.
+                $this->reply($ref, array_slice($calls, $index + 1), __('minepilot::chat.tools.skipped_stopped'));
+                $this->finisher->stopped($ref);
+
+                return StepOutcome::Stopped;
+            }
+            if ($outcome === StepOutcome::Waiting) {
                 $this->reply($ref, array_slice($calls, $index + 1), __('minepilot::chat.tools.skipped_waiting'));
 
                 return StepOutcome::Waiting;
@@ -70,8 +81,8 @@ final class ToolRunner
         return $this->afterAll($ref);
     }
 
-    /** @return bool true when the tool paused the turn for the user */
-    private function runOne(RunRef $ref, User $user, Server $server, AgentRole $role, ConversationState $state, ToolCall $call): bool
+    /** @return ?StepOutcome Waiting when the tool paused the turn for the user, Stopped when Stop came meanwhile, else null */
+    private function runOne(RunRef $ref, User $user, Server $server, AgentRole $role, ConversationState $state, ToolCall $call): ?StepOutcome
     {
         $context = new ToolContext($user, $server, $state, $ref->agentId, $role);
         $before = count($state->activity);
@@ -79,24 +90,55 @@ final class ToolRunner
         // Tools such as web search append their own events to the state they were given; save those too.
         $events = array_slice($state->activity, $before);
         $pending = $this->pendingFor($ref, $result, $call);
-        $message = $pending === null ? $this->message($ref, $call->id, $result->forAi) : null;
+        $message = $this->message($ref, $call->id, $pending === null ? $result->forAi : __('minepilot::chat.tools.skipped_stopped'));
 
-        $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $events, $message, $pending): void {
+        $stopped = false;
+        $saved = $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $events, $message, $pending, $result, &$stopped): void {
             foreach ($events as $event) {
                 $saved->activity[] = $event;
             }
-            $this->appendOnce($saved, $ref, $message);
+            // SECURITY (S3): Stop wins over a question the tool wanted to ask; the question is never stored.
+            if ($pending !== null && $saved->cancelRequested) {
+                $stopped = true;
+                $this->appendOnce($saved, $ref, $message);
+
+                return;
+            }
+            $this->appendOnce($saved, $ref, $pending === null ? $message : null);
             if ($pending !== null) {
                 $saved->pending = $pending;
                 $saved->runStatus = RunStatus::WaitingForUser;
             }
         });
 
+        if ($stopped) {
+            $this->plans->cancelOpenPlans($user, $server, ConversationRef::of($saved));
+
+            return StepOutcome::Stopped;
+        }
+        $this->afterSave($result, $ref);
         if ($pending !== null) {
             $this->notifier->needsApproval($user);
+
+            return StepOutcome::Waiting;
         }
 
-        return $pending !== null;
+        return null;
+    }
+
+    /** Runs the work a tool wanted done after its result was stored (for example queueing subagents). */
+    private function afterSave(ToolResult $result, RunRef $ref): void
+    {
+        if ($result->afterSave === null) {
+            return;
+        }
+        try {
+            ($result->afterSave)();
+        } catch (Throwable $error) {
+            Log::channel((string) config('minepilot.log_channel'))->warning('minepilot after-save step failed', [
+                'conversation_id' => $ref->conversationId, 'exception' => $error::class,
+            ]);
+        }
     }
 
     private function execute(ToolContext $context, ToolCall $call): ToolResult

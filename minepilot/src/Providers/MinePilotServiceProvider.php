@@ -32,7 +32,9 @@ use MinePilot\Plans\Contracts\PlanReviewer;
 use MinePilot\Tools\Contracts\ActivitySink;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Support\Facades\Event;
+use MinePilot\Jobs\PruneAttachmentsJob;
 use MinePilot\Jobs\PruneBackupsJob;
+use MinePilot\Livewire\AssistantChat;
 use MinePilot\Livewire\StatusPill;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Server\PelicanServerGateway;
@@ -81,10 +83,12 @@ final class MinePilotServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Livewire::component('minepilot-status-pill', StatusPill::class);
+        Livewire::component('minepilot-assistant-chat', AssistantChat::class);
         Event::listen(Logout::class, PurgeConversationsOnLogout::class);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->job(new PruneBackupsJob(), config('minepilot.queue'))->daily();
+            $schedule->job(new PruneAttachmentsJob(), config('minepilot.queue'))->hourly();
         });
     }
 }

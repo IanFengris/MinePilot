@@ -17,6 +17,7 @@ use MinePilot\Plans\PlanService;
 use MinePilot\Plans\PlanStepSchemas;
 use MinePilot\Support\Clock;
 use MinePilot\Tools\Contracts\Tool;
+use MinePilot\Tools\ToolActivity;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
 
@@ -34,6 +35,7 @@ final class ProposePlanTool implements Tool
         private readonly PlanService $plans,
         private readonly PlanStepSchemas $schemas,
         private readonly Clock $clock,
+        private readonly ?ToolActivity $activity = null,
     ) {
     }
 
@@ -60,6 +62,14 @@ final class ProposePlanTool implements Tool
 
     /** @param array<string, mixed> $arguments */
     public function run(ToolContext $context, array $arguments): ToolResult
+    {
+        return $this->activity === null
+            ? $this->handle($context, $arguments)
+            : $this->activity->track($context, $this->name(), $arguments, fn (): ToolResult => $this->handle($context, $arguments));
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function handle(ToolContext $context, array $arguments): ToolResult
     {
         try {
             $plan = $this->plans->createFromProposal(

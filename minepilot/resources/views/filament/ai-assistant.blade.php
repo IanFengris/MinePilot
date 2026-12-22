@@ -1,4 +1,6 @@
-{{-- AI Assistant page shell (MC-01). MC-24 replaces the body with the chat component. --}}
+{{-- MinePilot — AI assistant for Minecraft servers on Pelican Panel. Copyright (C) 2026 IanFengris. GPL-3.0-only with additional terms; see LICENSE and NOTICE. --}}
+{{-- AI Assistant page (MC-24): the page only mounts the chat component. --}}
 <x-filament-panels::page>
-    <p>{{ trans('minepilot::chat.page.placeholder') }}</p>
+    <style>{!! $this->styles() !!}</style>
+    @livewire('minepilot-assistant-chat', ['serverId' => $this->serverId()])
 </x-filament-panels::page>

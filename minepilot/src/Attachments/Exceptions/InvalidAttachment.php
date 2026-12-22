@@ -17,6 +17,7 @@ final class InvalidAttachment extends MinePilotException
     public const MIME_MISMATCH = 'mime_mismatch';
     public const TOO_LARGE = 'too_large';
     public const TOO_MANY = 'too_many';
+    public const QUOTA_EXCEEDED = 'quota_exceeded';
     public const NOT_FOUND = 'not_found';
     public const UNSAFE_ENTRY = 'unsafe_entry';
     public const UNREADABLE = 'unreadable';

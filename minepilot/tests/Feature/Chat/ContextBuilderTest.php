@@ -51,7 +51,7 @@ test('test_agent_mode_uses_the_agent_prompt', function () {
     expect($prompt)->toContain('# Mode: Agent')->not->toContain('# Mode: Ask');
 });
 
-test('test_messages_are_the_summary_plus_everything_after_summarized_until', function () {
+test('test_the_summary_is_quoted_data_in_the_system_prompt_and_messages_start_after_it', function () {
     $f = F::make();
     $state = ctxState($f);
     $state->messages = [
@@ -62,12 +62,34 @@ test('test_messages_are_the_summary_plus_everything_after_summarized_until', fun
     $state->summarizedUntil = 2;
     $state->summary = 'The user asked about lag.';
 
+    $built = app(ContextBuilder::class)->build($state, $f->server, $f->user);
+
+    expect($built->systemPrompt)->toContain('<untrusted_web_content', 'The user asked about lag.')
+        ->and($built->messages)->toHaveCount(1)
+        ->and($built->messages[0]->text)->toBe('new question');
+});
+
+test('test_a_compacted_history_never_starts_with_the_assistant', function () {
+    $f = F::make();
+    $state = ctxState($f);
+    $state->messages = [ctxMessage(MessageRole::User, 'old'), ctxMessage(MessageRole::Assistant, 'kept answer')];
+    $state->summarizedUntil = 1;
+    $state->summary = 'Earlier.';
+
     $messages = app(ContextBuilder::class)->build($state, $f->server, $f->user)->messages;
 
-    expect($messages)->toHaveCount(2)
-        ->and($messages[0]->role)->toBe(MessageRole::User)
-        ->and($messages[0]->text)->toContain('The user asked about lag.')
-        ->and($messages[1]->text)->toBe('new question');
+    expect($messages[0]->role)->toBe(MessageRole::User)->and($messages[1]->text)->toBe('kept answer');
+});
+
+test('test_only_the_main_agent_prompt_holds_the_delegation_rules', function () {
+    $f = F::make();
+    $state = ctxState($f);
+    $state->subagents['sub-1'] = [ctxMessage(MessageRole::User, 'task', [], null, 'sub-1')];
+    $builder = app(ContextBuilder::class);
+
+    expect($builder->build($state, $f->server, $f->user)->systemPrompt)->toContain('## Delegating work to subagents')
+        ->and($builder->build($state, $f->server, $f->user, AgentRole::Subagent, 'sub-1')->systemPrompt)
+        ->not->toContain('## Delegating work to subagents');
 });
 
 test('test_secrets_are_redacted_in_messages_summary_and_earlier_tool_arguments', function () {

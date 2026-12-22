@@ -5,6 +5,7 @@
 declare(strict_types=1);
 
 
+use MinePilot\Jobs\RunSubagentJob;
 use MinePilot\Agents\DelegationPolicy;
 use MinePilot\Agents\ToolGate;
 use MinePilot\Enums\AgentRole;
@@ -88,7 +89,9 @@ test('test_spawn_tool_dispatches_one_batch_with_a_job_per_task', function () {
     ]]);
 
     expect($result->isError)->toBeFalse()->and($result->forAi)->toContain('sub-1, sub-2, sub-3')->toContain('[subagents:running:');
-    Bus::assertBatched(fn ($batch) => $batch->jobs->count() === 3 && $batch->allowsFailures());
+    Bus::assertNotDispatched(RunSubagentJob::class);
+    ($result->afterSave)();
+    Bus::assertDispatchedTimes(RunSubagentJob::class, 3);
     expect($context->state->activity)->toHaveCount(3)
         ->and($context->state->activity[2]->agentId)->toBe('sub-3')
         ->and($f->runner->isWaiting($context->state))->toBeTrue();
@@ -105,7 +108,7 @@ test('test_spawn_tool_guards_task_count_and_repeated_spawn', function () {
         ->and(spawnTool($f)->run($context, ['tasks' => []])->isError)->toBeTrue()
         ->and(spawnTool($f)->run($context, ['tasks' => [['role_label' => 'A']]])->isError)->toBeTrue()
         ->and(spawnTool($f)->run($context, ['tasks' => 'nope'])->isError)->toBeTrue();
-    Bus::assertNothingBatched();
+    Bus::assertNothingDispatched();
 
     expect(spawnTool($f)->run($context, ['tasks' => [$tasks[0]]])->isError)->toBeFalse()
         ->and(spawnTool($f)->run($context, ['tasks' => [$tasks[0]]])->isError)->toBeTrue();
@@ -117,7 +120,7 @@ test('test_spawn_tool_refuses_a_subagent_caller', function () {
     $c = (new ToolFixtures())->context(role: AgentRole::Subagent);
 
     expect(spawnTool($f)->run($c, ['tasks' => [['role_label' => 'A', 'instructions' => 'x']]])->isError)->toBeTrue();
-    Bus::assertNothingBatched();
+    Bus::assertNothingDispatched();
 });
 
 test('test_delegation_policy_text_only_for_the_main_agent', function () {

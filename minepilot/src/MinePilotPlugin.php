@@ -47,8 +47,10 @@ final class MinePilotPlugin implements HasPluginSettings, Plugin
 
         if ($panel->getId() === self::SERVER_PANEL_ID) {
             // Livewire component alias is registered in MinePilotServiceProvider::boot().
+            // CONTENT_START renders inside <main> for the sidebar AND the top layout; TOPBAR_END is
+            // missing under Pelican's default sidebar layout (no topbar), so it is not used.
             $panel->renderHook(
-                PanelsRenderHook::TOPBAR_END,
+                PanelsRenderHook::CONTENT_START,
                 fn (): string => Blade::render("@livewire('minepilot-status-pill')"),
             );
         }

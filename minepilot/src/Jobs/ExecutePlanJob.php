@@ -44,18 +44,30 @@ final class ExecutePlanJob implements ShouldQueue
         $this->timeout = (int) config('minepilot.executor_lock_seconds');
     }
 
-    public function handle(PlanExecutor $executor): void
+    public function handle(PlanExecutor $executor, JobHeartbeat $heartbeat): void
     {
-        $executor->execute($this->request());
+        // Beats only once, so it lives as long as the job may run.
+        $heartbeat->beat($this->conversationId, $this->executionId, (int) config('minepilot.executor_lock_seconds'));
+        try {
+            $executor->execute($this->request());
+        } finally {
+            $heartbeat->clear($this->conversationId, $this->executionId);
+        }
     }
 
     /**
      * Called by the queue when the job crashed or timed out. Fails the plan and frees the conversation.
-     * Pelican's retry_after (default 90 s) is shorter than this job, but tries = 1 plus the execution
-     * claim (approved -> executing, idempotency per step) make a second pickup harmless.
+     * Pelican's retry_after (default 90 s) is shorter than this job, so a re-delivery calls this while the
+     * first copy still works: that call is ignored while the heartbeat is fresh (R-3 B2).
      */
     public function failed(Throwable $exception): void
     {
+        // exception to plan 2.2: Laravel cannot inject into failed().
+        $heartbeat = app(JobHeartbeat::class);
+        if ($heartbeat->stillRunning($exception, $this->conversationId, $this->executionId)) {
+            return;
+        }
+        $heartbeat->clear($this->conversationId, $this->executionId);
         app(PlanExecutor::class)->abandon($this->request());
     }
 

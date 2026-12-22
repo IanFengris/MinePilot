@@ -43,6 +43,15 @@ final class AttachmentValidator
         }
     }
 
+    /** @throws InvalidAttachment when the user's stored attachments plus this one exceed the byte quota */
+    public function assertQuota(int $storedBytes, int $incoming): void
+    {
+        $limit = (int) config('minepilot.max_attachment_total_bytes');
+        if ($storedBytes + $incoming > $limit) {
+            throw new InvalidAttachment(InvalidAttachment::QUOTA_EXCEEDED, ['limit' => $limit]);
+        }
+    }
+
     /** @throws InvalidAttachment when more files than allowed come in one message */
     public function assertBatch(int $count): void
     {

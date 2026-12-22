@@ -6,11 +6,9 @@ declare(strict_types=1);
 
 namespace MinePilot\Conversation\Compaction;
 
-use Illuminate\Container\Attributes\Bind;
 use MinePilot\Exceptions\ProviderError;
 
 /** Seam between the compactor and the AI provider: one light-model call that turns a transcript into a summary. */
-#[Bind(ConnectionSummaryModel::class)]
 interface SummaryModel
 {
     /** @throws ProviderError when the user has no connection or the provider call fails */

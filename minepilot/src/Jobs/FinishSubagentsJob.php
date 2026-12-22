@@ -13,7 +13,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use MinePilot\Agents\SubagentFinisher;
 use MinePilot\Agents\SubagentRunRef;
 
-/** Queued after a subagent batch ended: delivers the merged reports and resumes the main agent. No logic of its own. */
+/** Queued when the last subagent of a spawn call ended: delivers the merged reports and resumes the main agent. No logic of its own. */
 final class FinishSubagentsJob implements ShouldQueue
 {
     use Dispatchable;
@@ -22,6 +22,9 @@ final class FinishSubagentsJob implements ShouldQueue
 
     /** Delivery is idempotent, but Pelican's --tries=3 would only repeat a failure. */
     public int $tries = 1;
+
+    /** Seconds; delivery only writes the cache and queues one job. */
+    public int $timeout = 60;
 
     /** @param list<string> $agentIds */
     public function __construct(

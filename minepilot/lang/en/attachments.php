@@ -13,6 +13,7 @@ return [
         'mime_mismatch' => 'The file content does not match its file type.',
         'too_large' => 'The file is too large (:size bytes, limit :limit bytes).',
         'too_many' => 'Too many attachments (limit :limit).',
+        'quota_exceeded' => 'You have reached the storage limit for attachments (:limit bytes). Start a new conversation or wait until old attachments expire.',
         'not_found' => 'That attachment was not found.',
         'unsafe_entry' => 'This zip entry name is not allowed.',
         'unreadable' => 'The file could not be read.',

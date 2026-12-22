@@ -75,4 +75,34 @@ final class CacheKeys
     {
         return self::PREFIX.':run:'.$userId.':'.$serverId;
     }
+
+    /** Remaining unfinished subagents of one spawn_subagents call (atomic counter; the last one finishes the batch). */
+    public static function subagentPending(string $conversationId, string $runId, string $token): string
+    {
+        return self::PREFIX.':subagent_pending:'.$conversationId.':'.$runId.':'.$token;
+    }
+
+    /** Set once per finished subagent so a double report (job end plus failed()) never counts twice. */
+    public static function subagentDone(string $conversationId, string $runId, string $token, string $agentId): string
+    {
+        return self::PREFIX.':subagent_done:'.$conversationId.':'.$runId.':'.$token.':'.$agentId;
+    }
+
+    /** Proof that a long queue job is still running (refreshed by the job; see JobHeartbeat). */
+    public static function jobHeartbeat(string $conversationId, string $jobId): string
+    {
+        return self::PREFIX.':job_heartbeat:'.$conversationId.':'.$jobId;
+    }
+
+    /** Set for a while after a failed automatic compaction, so it is not retried at every step. */
+    public static function compactionBackoff(string $conversationId): string
+    {
+        return self::PREFIX.':compaction_backoff:'.$conversationId;
+    }
+
+    /** Cached "changes" list of the activity dashboard (MC-24); the fingerprint changes with the records. */
+    public static function changesList(int $userId, int $serverId, string $conversationId, string $fingerprint): string
+    {
+        return self::PREFIX.':changes:'.$userId.':'.$serverId.':'.$conversationId.':'.sha1($fingerprint);
+    }
 }

@@ -36,6 +36,7 @@ return [
         'too_many' => 'Too many tasks in one call (maximum :max). Merge tasks or call again in a second round.',
         'step_failed' => 'The AI request of this subagent failed.',
         'step_limit' => 'The subagent reached its step limit (:max steps) and was stopped.',
+        'not_started' => 'The subagents could not be started (the queue is not available). Do the investigation yourself or try again later.',
         'crashed' => 'The subagent job crashed or timed out.',
     ],
 ];

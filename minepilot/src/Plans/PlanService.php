@@ -10,6 +10,7 @@ use App\Models\Server;
 use App\Models\User;
 use Illuminate\Support\Str;
 use MinePilot\Conversation\ConversationState;
+use MinePilot\Conversation\Exclusions;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\StepType;
@@ -49,6 +50,9 @@ final class PlanService
         $this->assertRestoreAlone($parsed->steps);
 
         $this->checker->assertDistinctPaths($parsed->steps);
+        // Cheap early refusal, before any file is read for a preview; checked again inside the lock below.
+        $known = $this->store->get($user->id, $server->id)?->exclusions ?? [];
+        $this->checker->assertNotExcluded($parsed->steps, Exclusions::merge($known, $parsed->exclusions));
 
         $steps = [];
         foreach ($this->backups->insert($parsed->steps, $server, $parsed->title) as $step) {
@@ -59,17 +63,45 @@ final class PlanService
             PlanStatus::AwaitingApproval, '', [], $user->id, $this->clock->now());
         $plan = $plan->withHash($this->hasher->hash($plan))->withReviewerNotes($this->reviewNotes($plan, $user));
 
-        $this->store->update($user->id, $server->id, function (ConversationState $state) use ($ref, $plan): void {
+        $saved = $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $plan, $parsed): void {
             $this->assertCurrent($state, $ref);
             if (! $state->mode->canPropose()) {
                 throw new InvalidPlan('not_agent_mode');
             }
+            // The exclusions of the plan become conversation state, so they outlive the plan and any compaction.
+            $state->exclusions = Exclusions::merge($state->exclusions, $parsed->exclusions);
+            $this->checker->assertNotExcluded($parsed->steps, $state->exclusions);
             $this->moveOpen($state, PlanStatus::Superseded);
             $state->plans[$plan->id] = $plan;
             $this->prune($state);
         });
+        if ($saved === null) {
+            throw new InvalidPlan('stale_conversation');
+        }
 
         return $plan;
+    }
+
+    /**
+     * The user's own "do not touch" list (paths or globs): replaces the stored exclusions, de-duplicated and capped.
+     *
+     * @param  list<string>  $exclusions
+     * @return int number of exclusions stored; 0 when the reference is stale
+     */
+    public function setExclusions(User $user, Server $server, ConversationRef $ref, array $exclusions): int
+    {
+        $count = 0;
+        try {
+            $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $exclusions, &$count): void {
+                $this->assertCurrent($state, $ref);
+                $state->exclusions = Exclusions::merge([], $exclusions);
+                $count = count($state->exclusions);
+            });
+        } catch (InvalidPlan) {
+            return 0;
+        }
+
+        return $count;
     }
 
     /** @return int number of plans superseded; 0 when the reference is stale */

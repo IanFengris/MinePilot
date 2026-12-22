@@ -14,11 +14,14 @@ use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 use MinePilot\Access\AccessGuard;
+use MinePilot\Conversation\StatusReader;
 use MinePilot\Enums\AiPermission;
+use MinePilot\Enums\RunStatus;
+use MinePilot\Filament\Server\Support\AssistantAssets;
 
 /**
- * The per-server "AI Assistant" page (server panel). Empty shell for now;
- * MC-24 mounts the chat component. Never holds business state.
+ * The per-server "AI Assistant" page (server panel). It only mounts the chat component.
+ * Never holds business state.
  */
 final class AiAssistant extends Page
 {
@@ -32,6 +35,9 @@ final class AiAssistant extends Page
     protected static ?int $navigationSort = 20;
 
     protected static ?string $slug = 'ai-assistant';
+
+    private const BADGE_WAITING = '!';
+    private const BADGE_WORKING = '…';
 
     protected string $view = 'minepilot::filament.ai-assistant';
 
@@ -65,5 +71,45 @@ final class AiAssistant extends Page
     public static function getNavigationLabel(): string
     {
         return trans('minepilot::chat.page.title');
+    }
+
+    /** The server of the page, handed to the chat component. SECURITY: always the Filament tenant. */
+    public function serverId(): int
+    {
+        $server = Filament::getTenant();
+        abort_unless($server instanceof Server, 404);
+
+        return $server->id;
+    }
+
+    public function styles(): string
+    {
+        // Filament renders the page itself, so there is no constructor to inject into.
+        return app(AssistantAssets::class)->styles();
+    }
+
+    /** "!" when the AI waits for the user, "…" while it works, nothing otherwise (one cache read). */
+    public static function getNavigationBadge(): ?string
+    {
+        return match (self::currentRunStatus()) {
+            RunStatus::WaitingForUser => self::BADGE_WAITING,
+            RunStatus::Running, RunStatus::Executing => self::BADGE_WORKING,
+            default => null,
+        };
+    }
+
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        return self::currentRunStatus() === RunStatus::WaitingForUser ? 'warning' : 'gray';
+    }
+
+    private static function currentRunStatus(): RunStatus
+    {
+        $server = Filament::getTenant();
+        $userId = auth()->id();
+
+        return $userId === null || ! $server instanceof Server
+            ? RunStatus::Idle
+            : app(StatusReader::class)->statusFor((int) $userId, $server->id);
     }
 }

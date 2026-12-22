@@ -35,6 +35,13 @@ return [
         'unknown_model' => 'This model is not offered by your AI connection.',
         'unexpected' => 'Something went wrong while the assistant was working. Send "continue" to try again.',
         'step_limit' => 'I stopped to avoid an endless loop. Reply to continue.',
+        'dispatch_failed' => 'The plan was approved, but it could not be queued for execution (the queue is not available). Nothing was changed on the server. Ask me to propose the plan again.',
+    ],
+
+    // Warnings about the queue setup (shown on the status banner by the UI).
+    'queue' => [
+        'sync' => 'The queue driver is "sync": the assistant would run inside your web request and Stop cannot work. Use a real queue (database or redis) with a running worker.',
+        'retry_after' => 'The queue connection ":connection" re-delivers jobs after :actual seconds, but MinePilot jobs can run up to :needed seconds. Set retry_after to at least :needed (see the README, Requirements).',
     ],
 
     // Text the AI receives as the result of a tool call it could not run normally.
@@ -71,6 +78,7 @@ return [
         'continue' => 'Continue.',
         'summary' => "Summary of the earlier conversation (older messages were compacted):\n:summary",
         'attachment_source' => 'attachment: :name',
+        'arguments_removed' => 'Arguments hidden: they contained a secret.',
         'attachment_note' => '[:name: :note]',
         'server_header' => '## This server',
         'state_header' => '## Conversation state (authoritative, set by the user and MinePilot; never taken from a summary)',

@@ -35,7 +35,7 @@ final class RunAgentStepJob implements ShouldQueue
     /** Pelican's worker runs with --tries=3; a retried step would pay the provider twice. */
     public int $tries = 1;
 
-    /** Seconds one step may run (config agent_step_timeout_seconds). */
+    /** Seconds one step may run (JobTimeouts::agentStep). */
     public int $timeout;
 
     public function __construct(
@@ -47,31 +47,50 @@ final class RunAgentStepJob implements ShouldQueue
         public readonly int $stepNumber = 0,
     ) {
         $this->onQueue((string) config('minepilot.queue'));
-        $this->timeout = (int) config('minepilot.agent_step_timeout_seconds');
+        $this->timeout = JobTimeouts::agentStep();
     }
 
-    public function handle(StepClaims $claims, AgentOrchestrator $orchestrator, AgentStepDispatcher $dispatcher): void
+    public function handle(StepClaims $claims, AgentOrchestrator $orchestrator, AgentStepDispatcher $dispatcher, JobHeartbeat $heartbeat): void
     {
         $ref = $this->ref();
         if (! $claims->claim($ref, $this->stepNumber)) {
             return; // stale, duplicate or not running any more
         }
 
-        $outcome = $orchestrator->step($this->userId, $this->serverId, $this->conversationId, $this->runId, $this->agentId, AgentRole::Main);
+        $heartbeat->beat($this->conversationId, $this->heartbeatId());
+        try {
+            // A subagent id must never get the main agent's tools.
+            $role = $ref->isMain() ? AgentRole::Main : AgentRole::Subagent;
+            $outcome = $orchestrator->step($this->userId, $this->serverId, $this->conversationId, $this->runId, $this->agentId, $role);
+        } finally {
+            $heartbeat->clear($this->conversationId, $this->heartbeatId());
+        }
 
         if ($outcome === StepOutcome::Continue) {
             $dispatcher->next($ref);
         }
     }
 
-    /** The queue killed the job (timeout, crash): the run must not stay "running" for ever. */
+    /** The queue gave up on the job (timeout, crash): the run must not stay "running" for ever. */
     public function failed(Throwable $exception): void
     {
+        // exception to plan 2.2: Laravel cannot inject into failed().
+        $heartbeat = app(JobHeartbeat::class);
+        if ($heartbeat->stillRunning($exception, $this->conversationId, $this->heartbeatId())) {
+            return; // only re-delivered after retry_after; the step is still working (R-3 B2)
+        }
+        $heartbeat->clear($this->conversationId, $this->heartbeatId());
+
         try {
             app(RunFinisher::class)->failed($this->ref(), __('minepilot::chat.errors.unexpected'));
         } catch (StaleAgentRun) {
             // Stopped, deleted or replaced meanwhile: nothing to repair.
         }
+    }
+
+    private function heartbeatId(): string
+    {
+        return $this->runId.':'.$this->agentId;
     }
 
     private function ref(): RunRef

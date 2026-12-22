@@ -54,11 +54,25 @@ final class TokenCounter
         $structured = [
             $state->exclusions,
             array_map(static fn ($grant): array => $grant->toArray(), $state->readGrants),
-            array_map(static fn (Plan $plan): array => $plan->toArray(), $state->plans),
+            array_map(static fn (Plan $plan): array => self::planDigest($plan), $state->plans),
             $state->mode->value,
         ];
 
         return $this->estimate($text.json_encode($structured));
+    }
+
+    /**
+     * What the model is told about a plan; previews and diffs are never sent, so they are not counted.
+     *
+     * @return array<int, mixed>
+     */
+    private static function planDigest(Plan $plan): array
+    {
+        return [
+            $plan->title,
+            $plan->exclusions,
+            array_map(static fn ($step): array => [$step->type->value, $step->reason], $plan->steps),
+        ];
     }
 
     /**

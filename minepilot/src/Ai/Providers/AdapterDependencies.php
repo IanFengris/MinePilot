@@ -9,6 +9,7 @@ namespace MinePilot\Ai\Providers;
 use MinePilot\Ai\StaticModelCatalog;
 use MinePilot\Connections\Contracts\UrlValidator;
 use MinePilot\Connections\TokenRefresher;
+use MinePilot\Web\PinnedRequestOptions;
 
 /**
  * Everything an adapter needs besides its connection. Resolved by the container (all members are
@@ -27,6 +28,7 @@ final readonly class AdapterDependencies
         public OllamaChatMapper $ollama,
         public TokenRefresher $refresher,
         public UrlValidator $urls,
+        public PinnedRequestOptions $pinned,
     ) {
     }
 }

@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Ai\Providers;
 
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Arr;
 use MinePilot\Ai\Contracts\ProviderAdapter;
 use MinePilot\Ai\Dto\ChatRequest;
 use MinePilot\Ai\Dto\ChatResponse;
@@ -80,12 +81,19 @@ final class OllamaAdapter implements ProviderAdapter
     /** @throws ProviderError when the stored base URL is no longer allowed */
     private function http(): PendingRequest
     {
+        $allowPrivate = (bool) config('minepilot.allow_private_ollama');
         try {
-            $this->deps->urls->assertSafe($this->baseUrl, (bool) config('minepilot.allow_private_ollama'));
+            $target = $this->deps->urls->assertSafe($this->baseUrl, $allowPrivate);
         } catch (UnsafeUrl) {
             throw new ProviderError(ProviderError::KIND_BAD_REQUEST, 'Ollama base URL is not allowed');
         }
 
-        return $this->deps->http->request($this->apiKey === '' ? [] : ['Authorization' => 'Bearer '.$this->apiKey], false);
+        $request = $this->deps->http->request($this->apiKey === '' ? [] : ['Authorization' => 'Bearer '.$this->apiKey], false);
+        if ($allowPrivate) {
+            return $request;
+        }
+
+        // SECURITY: connect to the vetted address, curl must not resolve the name again. Timeouts stay ProviderHttp's.
+        return $request->withOptions(Arr::except($this->deps->pinned->build($target, 0), ['timeout', 'connect_timeout']));
     }
 }

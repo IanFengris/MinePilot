@@ -7,10 +7,12 @@ declare(strict_types=1);
 namespace MinePilot\Tools\Flow;
 
 use Illuminate\Support\Str;
+use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\PendingInteraction;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\ChatMode;
 use MinePilot\Enums\PendingType;
+use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Plans\ConversationRef;
 use MinePilot\Plans\PlanService;
@@ -20,6 +22,7 @@ use MinePilot\Tools\Contracts\Tool;
 use MinePilot\Tools\ToolActivity;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
+use MinePilot\Web\TrustedUrls;
 
 /**
  * propose_plan: the only way the AI can ask for changes. It stores a plan awaiting approval and pauses
@@ -71,6 +74,11 @@ final class ProposePlanTool implements Tool
     /** @param array<string, mixed> $arguments */
     private function handle(ToolContext $context, array $arguments): ToolResult
     {
+        // SECURITY: before the plan is built, because building it already requests a direct_url.
+        if ($this->namesUntrustedUrl($context->state, $arguments)) {
+            return new ToolResult(__('minepilot::plans.tool.rejected', ['reason' => __('minepilot::web.errors.url_not_trusted')]), true);
+        }
+
         try {
             $plan = $this->plans->createFromProposal(
                 $context->user,
@@ -93,5 +101,20 @@ final class ProposePlanTool implements Tool
             [self::PAYLOAD_PLAN_ID => $plan->id, self::PAYLOAD_HASH => $plan->hash],
             $this->clock->now(),
         ));
+    }
+
+    /** @param array<string, mixed> $arguments raw, not validated yet */
+    private function namesUntrustedUrl(ConversationState $state, array $arguments): bool
+    {
+        foreach (is_array($arguments['steps'] ?? null) ? $arguments['steps'] : [] as $step) {
+            $params = is_array($step) && ($step['type'] ?? null) === StepType::ContentInstall->value ? ($step['params'] ?? null) : null;
+            // Whatever "source" says: the database may match it loosely. No other source has a URL as project id.
+            $project = is_array($params) ? ($params['project_id'] ?? null) : null;
+            if (is_string($project) && str_contains($project, '://') && ! TrustedUrls::allows($state, $project)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

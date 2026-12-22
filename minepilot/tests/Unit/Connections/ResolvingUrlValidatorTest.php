@@ -55,6 +55,9 @@ final class ResolvingUrlValidatorTest extends TestCase
             'backslash' => ['http://ollama.example.com\\@127.0.0.1'],
             'space' => ['http://ollama.example.com /x'],
             'no host' => ['http:///x'],
+            'trailing dot' => ['http://ollama.example.com./'],
+            'query' => ['http://ollama.example.com/?a=1'],
+            'fragment' => ['http://ollama.example.com/#x'],
         ];
     }
 
@@ -91,6 +94,14 @@ final class ResolvingUrlValidatorTest extends TestCase
 
         $this->expectException(UnsafeUrl::class);
         $this->validator()->assertSafe('http://2130706433/', true);
+    }
+
+    public function test_vet_refuses_a_trailing_dot_but_accepts_a_query(): void
+    {
+        $this->assertSame('93.184.216.34', $this->validator()->vet('https://ollama.example.com/?a=1', [443])->ip);
+
+        $this->expectException(UnsafeUrl::class);
+        $this->validator()->vet('https://ollama.example.com./', [443]);
     }
 
     public function test_ip_ranges_cover_embedded_ipv4_forms(): void

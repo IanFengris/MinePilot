@@ -122,6 +122,18 @@ test('test_get_content_versions_rejects_unknown_source', function () {
         ->and($tool->run($f->context(), ['source' => '', 'project_id' => 'x'])->isError)->toBeTrue();
 });
 
+test('test_direct_url_is_not_requested_for_an_address_nobody_gave', function () {
+    $f = new ToolFixtures();
+    $direct = fakeSource('direct_url');
+    $search = searchContent($f, selectorFor($direct));
+    $versions = new GetContentVersionsTool($f->support, selectorFor($direct), new ContentFilterFactory($f->detector, $f->reads));
+    $refused = __('minepilot::web.errors.url_not_trusted');
+
+    expect($search->run($f->context(), ['query' => 'https://evil.test/a.jar', 'source' => 'direct_url'])->forAi)->toBe($refused)
+        ->and($versions->run($f->context(), ['source' => 'direct_url', 'project_id' => 'https://evil.test/a.jar'])->forAi)->toBe($refused)
+        ->and($search->run($f->context(), ['query' => 'https://evil.test/a.jar'])->forAi)->not->toContain('WorldEdit');
+});
+
 test('test_content_tools_are_available_to_main_and_subagents_but_not_reviewers', function () {
     $f = new ToolFixtures();
     $tool = searchContent($f, selectorFor(fakeSource()));

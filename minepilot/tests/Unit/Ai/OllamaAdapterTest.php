@@ -26,6 +26,7 @@ final class OllamaAdapterTest extends AdapterTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config()->set('minepilot.allow_private_ollama', false);
         // ollama.test must resolve to a public address, otherwise the use-time check refuses it.
         $this->app->instance(UrlValidator::class, new ResolvingUrlValidator(new ArrayHostResolver(['ollama.test' => ['93.184.216.34']])));
     }
@@ -117,6 +118,20 @@ final class OllamaAdapterTest extends AdapterTestCase
         $this->assertProviderError(ProviderError::KIND_BAD_REQUEST, fn () => $adapter->chat($this->chatRequest()));
         $this->assertFalse($adapter->testConnection()->ok);
         Http::assertNothingSent();
+    }
+
+    public function test_the_connection_is_pinned_to_the_vetted_address(): void
+    {
+        $options = [];
+        Http::fake(function ($request, array $sent) use (&$options) {
+            $options = $sent;
+
+            return Http::response(['models' => []]);
+        });
+
+        $this->adapter()->listModels();
+
+        $this->assertSame(['ollama.test:11434:93.184.216.34'], $options['curl'][CURLOPT_RESOLVE]);
     }
 
     public function test_the_probe_gives_one_generic_text_for_an_http_error(): void

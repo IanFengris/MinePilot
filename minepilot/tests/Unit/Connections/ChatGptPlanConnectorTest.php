@@ -331,6 +331,26 @@ final class ChatGptPlanConnectorTest extends FeatureTestCase
         $this->connector()->importCredentials($this->user, ['client_id' => 'oaiapp_local', 'access_token' => 'a', 'refresh_token' => 'dead']);
     }
 
+    public function test_the_first_connection_becomes_the_default_and_stays_it_on_reconnect(): void
+    {
+        $this->fakeImportEndpoints();
+        $credentials = ['client_id' => 'oaiapp_local', 'access_token' => 'a', 'refresh_token' => 'r'];
+
+        $this->assertTrue($this->connector()->importCredentials($this->user, $credentials)->is_default);
+        $this->assertTrue($this->connector()->importCredentials($this->user, $credentials)->is_default);
+    }
+
+    public function test_signing_in_never_takes_the_default_from_another_connection(): void
+    {
+        $other = AiConnection::factory()->create(['user_id' => $this->user->id, 'provider' => ProviderType::OpenAi, 'is_default' => true]);
+        $this->fakeImportEndpoints();
+
+        $connection = $this->connector()->importCredentials($this->user, ['client_id' => 'oaiapp_local', 'access_token' => 'a', 'refresh_token' => 'r']);
+
+        $this->assertFalse((bool) $connection->is_default);
+        $this->assertTrue((bool) $other->refresh()->is_default);
+    }
+
     private function storedConnection(): AiConnection
     {
         return AiConnection::factory()->create([

@@ -144,7 +144,11 @@ final class ChatGptPlanConnector implements OAuthConnector
     private function save(User $user, OAuthCredentials $credentials): AiConnection
     {
         $connection = AiConnection::query()->firstOrNew(['user_id' => $user->id, 'provider' => ProviderType::ChatGptPlan]);
-        $connection->forceFill(['auth_type' => AuthType::OAuth, 'credentials' => $credentials->toArray()])->save();
+        $connection->forceFill(['auth_type' => AuthType::OAuth, 'credentials' => $credentials->toArray()]);
+        // Becomes the default only when the user has none, as in ConnectionService::connectWithApiKey.
+        $connection->is_default = (bool) $connection->is_default
+            || ! AiConnection::query()->where('user_id', $user->id)->where('is_default', true)->exists();
+        $connection->save();
 
         return $connection;
     }

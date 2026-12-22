@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Connections\Contracts;
 
 use MinePilot\Exceptions\UnsafeUrl;
+use MinePilot\Support\Net\VettedUrl;
 
 /**
  * Decides whether a user-supplied base URL (Ollama) may be called.
@@ -20,5 +21,5 @@ interface UrlValidator
      *
      * @throws UnsafeUrl
      */
-    public function assertSafe(string $url, bool $allowPrivate): void;
+    public function assertSafe(string $url, bool $allowPrivate): VettedUrl;
 }

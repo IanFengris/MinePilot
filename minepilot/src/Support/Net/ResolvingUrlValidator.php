@@ -16,8 +16,9 @@ use MinePilot\Exceptions\UnsafeUrl;
  * every resolved address must be public unless the admin allows private targets.
  *
  * Call it again right before each use, not only when the URL is saved. Redirects must be turned off
- * by the caller. Known limit: the HTTP client resolves the name again, so DNS rebinding inside the
- * milliseconds between check and connect is not excluded (MC-22 pins the vetted IP with CURLOPT_RESOLVE).
+ * by the caller, and the caller must connect to the returned address (PinnedRequestOptions), otherwise
+ * the HTTP client resolves the name again (DNS rebinding). A host ending in "." is refused: the pin
+ * would not apply to it.
  */
 final class ResolvingUrlValidator implements UrlValidator
 {
@@ -35,9 +36,13 @@ final class ResolvingUrlValidator implements UrlValidator
         $this->resolver = $resolver ?? new DnsHostResolver();
     }
 
-    public function assertSafe(string $url, bool $allowPrivate): void
+    public function assertSafe(string $url, bool $allowPrivate): VettedUrl
     {
-        [, $host, $port] = $this->parse($url);
+        // A base URL gets a path appended, which a query or fragment would swallow.
+        if (strpbrk($url, '?#') !== false) {
+            throw new UnsafeUrl('A base URL must not have a query or fragment');
+        }
+        [$scheme, $host, $port] = $this->parse($url);
 
         if (! $allowPrivate && ! in_array($port, array_map('intval', (array) config('minepilot.ollama_allowed_ports')), true)) {
             throw new UnsafeUrl('Port is not allowed');
@@ -52,6 +57,8 @@ final class ResolvingUrlValidator implements UrlValidator
                 throw new UnsafeUrl('Private, loopback or reserved addresses are not allowed');
             }
         }
+
+        return new VettedUrl($scheme, $host, $port, $addresses[0]);
     }
 
     /**
@@ -86,7 +93,7 @@ final class ResolvingUrlValidator implements UrlValidator
     {
         $parts = preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1 ? false : parse_url($url);
         $scheme = is_array($parts) ? strtolower((string) ($parts['scheme'] ?? '')) : '';
-        $host = is_array($parts) ? rtrim(strtolower(trim((string) ($parts['host'] ?? ''), '[]')), '.') : '';
+        $host = is_array($parts) ? strtolower(trim((string) ($parts['host'] ?? ''), '[]')) : '';
 
         if (! isset(self::SCHEMES[$scheme]) || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
             throw new UnsafeUrl('URL must be http(s) with a host and no credentials');

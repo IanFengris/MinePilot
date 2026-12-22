@@ -12,6 +12,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use MinePilot\Ai\Dto\ConnectionTestResult;
 use MinePilot\Exceptions\ProviderError;
+use MinePilot\Exceptions\UnsafeUrl;
 
 /**
  * The single place that sends HTTP requests to AI APIs. It owns the timeout and turns every
@@ -47,7 +48,7 @@ final class ProviderHttp
     {
         try {
             $response = $request->post($url, $payload);
-        } catch (ConnectionException) {
+        } catch (ConnectionException|UnsafeUrl) { // UnsafeUrl: a pinned request reached another address
             throw $this->errors->unavailable('connection');
         }
 
@@ -63,7 +64,7 @@ final class ProviderHttp
     {
         try {
             $response = $request->timeout((int) config('minepilot.model_list_timeout_seconds'))->get($url);
-        } catch (ConnectionException) {
+        } catch (ConnectionException|UnsafeUrl) { // UnsafeUrl: a pinned request reached another address
             throw $this->errors->unavailable('connection');
         }
 

@@ -16,10 +16,12 @@ use MinePilot\Tools\Contracts\Tool;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
 use MinePilot\Web\PageFetcher;
+use MinePilot\Web\TrustedUrls;
 
 /**
  * `fetch_page {url}`: downloads a public web page through SafeHttp and returns its text as UNTRUSTED
  * data with the source URL for citation. Never mutates the server and never follows page instructions.
+ * Only opens addresses TrustedUrls accepts, because a URL chosen by the AI can carry data out.
  */
 final class FetchPageTool implements Tool
 {
@@ -60,12 +62,19 @@ final class FetchPageTool implements Tool
 
     public function run(ToolContext $context, array $arguments): ToolResult
     {
-        $url = trim((string) ($arguments['url'] ?? ''));
+        $url = TrustedUrls::withScheme((string) ($arguments['url'] ?? ''));
         if ($url === '') {
             return new ToolResult(__('minepilot::web.errors.missing_url'), true);
         }
 
         $title = __('minepilot::web.activity.fetch', ['url' => $url]);
+        if (! TrustedUrls::allows($context->state, $url)) {
+            $refused = __('minepilot::web.errors.url_not_trusted');
+            $this->recorder->record($context, $title, $url, $refused, ActivityStatus::Failed);
+
+            return new ToolResult($refused, true);
+        }
+
         try {
             $page = $this->fetcher->fetch($url);
         } catch (MinePilotException $e) {
@@ -77,9 +86,11 @@ final class FetchPageTool implements Tool
         $label = $page->title !== '' ? $page->title : $page->url;
         $this->recorder->record($context, $title, $url, $label, ActivityStatus::Completed, [new Citation($label, $page->url)]);
 
-        $text = UntrustedContent::wrap($page->url, $page->text);
+        // SECURITY: title and final URL are chosen by the site, so the header goes inside the wrapper too.
+        $header = __('minepilot::web.page_header', ['title' => $label, 'url' => $page->url]);
+        $text = UntrustedContent::wrap($page->url, $header."\n".$page->text);
         $note = $page->truncated ? "\n".__('minepilot::web.truncated') : '';
 
-        return new ToolResult(__('minepilot::web.cite_hint')."\n".__('minepilot::web.page_header', ['title' => $label, 'url' => $page->url])."\n".$text.$note);
+        return new ToolResult(__('minepilot::web.cite_hint')."\n".$text.$note);
     }
 }

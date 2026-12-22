@@ -76,8 +76,9 @@ final class TokenCounter
     }
 
     /**
-     * Input tokens of the newest main-agent answer, but only while that number still describes the prompt:
-     * after a compaction the older figure is too high, so it is ignored until a newer answer arrives.
+     * Input tokens of the newest main-agent answer plus an estimate of that answer and everything added since,
+     * but only while that number still describes the prompt: after a compaction the older figure is too high,
+     * so it is ignored until a newer answer arrives.
      */
     private function lastProviderInput(ConversationState $state): ?int
     {
@@ -88,9 +89,11 @@ final class TokenCounter
             }
         }
 
+        $since = '';
         foreach (array_reverse($state->messages) as $message) {
+            $since .= $message->text.json_encode($message->toolCalls);
             if ($message->role === MessageRole::Assistant && $message->agentId === 'main' && $message->usage !== null) {
-                return $compactedAt !== null && $message->createdAt <= $compactedAt ? null : $message->usage->inputTokens;
+                return $compactedAt !== null && $message->createdAt <= $compactedAt ? null : $message->usage->inputTokens + $this->estimate($since);
             }
         }
 

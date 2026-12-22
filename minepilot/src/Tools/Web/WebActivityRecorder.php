@@ -14,6 +14,7 @@ use MinePilot\Enums\ActivityType;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Support\Clock;
 use MinePilot\Tools\ToolContext;
+use MinePilot\Web\TrustedUrls;
 
 /**
  * Appends the activity event (with its citations) of a finished web tool call to the conversation
@@ -32,7 +33,10 @@ final class WebActivityRecorder
         return $role === AgentRole::Main || $role === AgentRole::Subagent;
     }
 
-    /** @param list<Citation> $citations */
+    /**
+     * @param  list<Citation>  $citations
+     * @param  bool  $searchHits  the citations are web_search hits, which TrustedUrls lets the AI open
+     */
     public function record(
         ToolContext $context,
         string $title,
@@ -40,11 +44,12 @@ final class WebActivityRecorder
         string $output,
         ActivityStatus $status,
         array $citations = [],
+        bool $searchHits = false,
     ): void {
         $limit = (int) config('minepilot.web_activity_text_chars');
         $now = $this->clock->now();
         $context->state->activity[] = new ActivityEvent(
-            (string) Str::uuid(),
+            ($searchHits ? TrustedUrls::SEARCH_EVENT_PREFIX : '').Str::uuid(),
             $context->agentId,
             null,
             ActivityType::ToolCall,

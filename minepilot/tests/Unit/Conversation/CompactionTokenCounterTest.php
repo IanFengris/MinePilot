@@ -52,7 +52,16 @@ test('test_ratio_prefers_last_provider_input_tokens', function () {
     $state = meterState('hi');
     $state->messages[] = new StoredMessage('a', MessageRole::Assistant, 'ok', CarbonImmutable::now(), usage: new Usage(3000, 10));
 
-    expect((new TokenCounter())->ratio($state, meterModel(8000)))->toBe(0.5);
+    // 3000 reported + 1 for the answer itself + 1000 reserve
+    expect((new TokenCounter())->used($state))->toBe(4001);
+});
+
+test('test_used_counts_messages_added_after_the_last_provider_answer', function () {
+    $state = meterState('hi');
+    $state->messages[] = new StoredMessage('a', MessageRole::Assistant, 'ok', CarbonImmutable::now(), usage: new Usage(3000, 10));
+    $state->messages[] = new StoredMessage('t', MessageRole::Tool, str_repeat('a', 4000), CarbonImmutable::now(), toolCallId: 'c1');
+
+    expect((new TokenCounter())->used($state))->toBeGreaterThanOrEqual(5000);
 });
 
 test('test_threshold_decision', function () {

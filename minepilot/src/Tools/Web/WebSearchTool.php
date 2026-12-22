@@ -16,6 +16,7 @@ use MinePilot\Tools\Contracts\Tool;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
 use MinePilot\Web\SearchHit;
+use MinePilot\Web\TrustedUrls;
 use MinePilot\Web\WebSearchService;
 
 /**
@@ -78,8 +79,12 @@ final class WebSearchTool implements Tool
 
             return new ToolResult($e->userMessage(), true);
         }
-        $citations = array_map(static fn (SearchHit $h): Citation => new Citation($h->title, $h->url), $hits);
-        $this->recorder->record($context, $title, $query, __('minepilot::web.activity.results', ['count' => count($hits)]), ActivityStatus::Completed, $citations);
+        // SECURITY: a hit that only repeats an address from the query must not make that address trusted.
+        $citations = array_values(array_map(
+            static fn (SearchHit $h): Citation => new Citation($h->title, $h->url),
+            array_filter($hits, static fn (SearchHit $h): bool => ! TrustedUrls::isEcho($query, $h->url)),
+        ));
+        $this->recorder->record($context, $title, $query, __('minepilot::web.activity.results', ['count' => count($hits)]), ActivityStatus::Completed, $citations, true);
 
         return new ToolResult(__('minepilot::web.cite_hint')."\n".UntrustedContent::wrap('web_search: '.$query, $this->format($hits)));
     }

@@ -10,11 +10,13 @@ use MinePilot\Security\UntrustedContent;
 use MinePilot\Sources\Contracts\ContentSource;
 use MinePilot\Sources\Dto\ContentFilter;
 use MinePilot\Sources\Dto\ContentResult;
+use MinePilot\Sources\SourceKey;
 use MinePilot\Tools\InvalidToolArguments;
 use MinePilot\Tools\ReadOnlyTool;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
 use MinePilot\Tools\ToolSupport;
+use MinePilot\Web\TrustedUrls;
 use Throwable;
 
 /**
@@ -68,6 +70,14 @@ final class SearchContentTool extends ReadOnlyTool
         $lines = [];
 
         foreach ($this->selector->select($source) as $candidate) {
+            // SECURITY: direct_url sends a request to the query itself, also when all sources are searched.
+            if ($candidate->key() === SourceKey::DirectUrl->value && ! TrustedUrls::allows($context->state, $query)) {
+                if ($source === $candidate->key()) {
+                    return $this->support->error(__('minepilot::web.errors.url_not_trusted'));
+                }
+
+                continue;
+            }
             array_push($lines, ...$this->searchOne($candidate, $query, $filter));
         }
 

@@ -9,11 +9,13 @@ namespace MinePilot\Tools\Content;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Security\UntrustedContent;
 use MinePilot\Sources\Dto\ContentVersion;
+use MinePilot\Sources\SourceKey;
 use MinePilot\Tools\InvalidToolArguments;
 use MinePilot\Tools\ReadOnlyTool;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
 use MinePilot\Tools\ToolSupport;
+use MinePilot\Web\TrustedUrls;
 use Throwable;
 
 /**
@@ -61,6 +63,11 @@ final class GetContentVersionsTool extends ReadOnlyTool
             throw InvalidToolArguments::missing('source');
         }
         $source = $this->selector->select($key)[0];
+        // SECURITY: for direct_url the project id is a URL that gets a request.
+        if ($source->key() === SourceKey::DirectUrl->value
+            && ! TrustedUrls::allows($context->state, $this->requiredString($arguments, 'project_id'))) {
+            return $this->support->error(__('minepilot::web.errors.url_not_trusted'));
+        }
 
         try {
             $versions = $source->versions(

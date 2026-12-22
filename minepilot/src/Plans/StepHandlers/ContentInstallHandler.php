@@ -26,8 +26,9 @@ use MinePilot\Plans\StepParams;
 use MinePilot\Server\Contracts\ServerGateway;
 
 /**
- * Installs a plugin or mod (params: source, project_id, version_id). The AI never supplies a URL: the
- * download comes from the content source and is pinned in the step's base hash. execute() resolves it
+ * Installs a plugin or mod (params: source, project_id, version_id). project_id is chosen by the AI and for
+ * the direct_url source IS the download URL, so the preview always shows the project and the resolved URL.
+ * The download is pinned in the step's base hash. execute() resolves it
  * again, re-runs the compatibility check and refuses if anything changed since the preview.
  * Uses MC-11's SourceRegistry/CompatibilityChecker through ContentResolver.
  */
@@ -92,6 +93,11 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
         if ($resolved->version->sha512 === null && $resolved->version->sha256 === null && $resolved->version->sha1 === null) {
             $lines[] = __('minepilot::plans.risk_note.no_checksum');
         }
+
+        // SECURITY: the approver must see what was asked for and where the file really comes from. Last, so a
+        // long URL cannot push the warnings out of the capped summaries the AI and reviewer get.
+        $lines[] = __('minepilot::plans.steps.content_install.project', ['project' => $this->visible(StepParams::of($step)->string('project_id'))]);
+        $lines[] = __('minepilot::plans.steps.content_install.url', ['url' => $this->visible($resolved->version->downloadUrl)]);
 
         return new StepPreview(implode("\n", $lines), null, $resolved->fingerprint());
     }
@@ -164,12 +170,18 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
         }
 
         try {
-            $content = $this->gateway->readFile($server, $path);
+            $content = $this->gateway->readFile($server, $path, (int) config('minepilot.content_hash_max_bytes'));
         } catch (FileTooLarge) {
             return null;
         }
 
         return hash_equals(strtolower($expected[1]), hash($expected[0], $content));
+    }
+
+    /** Percent-encodes spaces, control and non-ASCII bytes: no fake lines, bidi tricks or look-alike hosts. */
+    private function visible(string $value): string
+    {
+        return (string) preg_replace_callback('/[^\x21-\x7E]/', static fn (array $m): string => rawurlencode($m[0]), $value);
     }
 
     private function discard(Server $server, string $path): void

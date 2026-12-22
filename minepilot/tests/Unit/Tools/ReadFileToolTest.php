@@ -159,3 +159,12 @@ test('test_read_file_never_writes_to_the_server', function () {
 
     expect($f->gateway->writeLog)->toBe([]);
 });
+
+test('test_read_file_keeps_multibyte_characters_and_scrubs_invalid_utf8', function () {
+    $f = new ToolFixtures((new FakeServerGateway())->put('a.txt', "✅ Å\r\ncaf\xE9"));
+
+    $result = readFileTool($f)->run($f->context(['a.txt']), ['path' => 'a.txt']);
+
+    expect($result->forAi)->toContain('✅ Å')->toContain('lines 1-2 of 2')
+        ->and(mb_check_encoding($result->forAi, 'UTF-8'))->toBeTrue();
+});

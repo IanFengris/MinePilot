@@ -37,7 +37,7 @@
                     </div>
                     <p>{{ $step->reason }}</p>
                     @if ($step->preview !== null)
-                        <p class="mp-muted">{{ $step->preview->summary }}</p>
+                        <p class="mp-muted mp-text">{{ $step->preview->summary }}</p>
                         @if ($step->preview->diff !== null)
                             <details>
                                 <summary>{{ __('minepilot::assistant.plan.diff') }}</summary>

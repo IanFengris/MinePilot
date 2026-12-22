@@ -33,6 +33,13 @@ final class ContentDirectories
         };
     }
 
+    /** A download must match the server: .phar is PocketMine-only, and PocketMine takes nothing else. */
+    public function allowsFileName(string $name, ServerSoftware $software): bool
+    {
+        return $this->isContentFileName($name)
+            && str_ends_with(strtolower($name), '.phar') === ($software === ServerSoftware::PocketMine);
+    }
+
     public function isContentFolder(string $folder): bool
     {
         return $folder === self::PLUGINS || $folder === self::MODS;

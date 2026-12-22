@@ -153,6 +153,15 @@ final class PelicanServerGatewayTest extends FeatureTestCase
         $this->gateway->readFile($this->server, 'big.log');
     }
 
+    public function test_read_file_limit_can_be_raised_per_call(): void
+    {
+        config()->set('minepilot.max_file_read_bytes', 100);
+        $this->files->shouldReceive('getDirectory')->with('/')->andReturn([['name' => 'big.log', 'directory' => false, 'size' => 101]]);
+        $this->files->shouldReceive('getContent')->once()->with('/big.log', 200)->andReturn('hello');
+
+        $this->assertSame('hello', $this->gateway->readFile($this->server, 'big.log', 200));
+    }
+
     public function test_read_file_returns_content_within_limit(): void
     {
         config()->set('minepilot.max_file_read_bytes', 100);

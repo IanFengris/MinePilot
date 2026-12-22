@@ -70,6 +70,7 @@ test('test_logout_removes_every_attachment_even_when_the_cache_index_is_gone', f
 
 // Waits for the real 10 second lock timeout of the store.
 test('test_logout_survives_a_held_conversation_lock_and_still_deletes', function () {
+    Carbon\Carbon::setTestNow(); // Pelican freezes the clock; waiting for a lock would never time out
     Storage::fake('local');
     $f = F::make();
     $f->store()->update($f->user->id, $f->server->id, static fn () => null);

@@ -160,3 +160,13 @@ test('test_request_read_access_requires_a_list_of_paths', function () {
     expect(requestTool($f)->run($f->context(), ['paths' => 'plugins', 'reason' => 'r'])->isError)->toBeTrue()
         ->and(requestTool($f)->run($f->context(), ['paths' => [], 'reason' => 'r'])->isError)->toBeTrue();
 });
+
+test('test_read_console_reads_with_the_log_cap_and_returns_valid_utf8', function () {
+    $f = new ToolFixtures((new FakeServerGateway())->put('logs/latest.log', "✅ done\ncaf\xE9"));
+
+    $result = consoleTool($f)->run($f->context(['logs']), []);
+
+    expect($result->forAi)->toContain('✅ done')
+        ->and(mb_check_encoding($result->forAi, 'UTF-8'))->toBeTrue()
+        ->and($f->gateway->readLimits['logs/latest.log'])->toBe((int) config('minepilot.console_log_max_bytes'));
+});

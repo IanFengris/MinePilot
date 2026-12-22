@@ -64,7 +64,7 @@ final class ReadFileTool extends ReadOnlyTool
         }
 
         // SECURITY: redact the whole file first, so a secret can never be split by the line range.
-        $content = $this->redactor->redactFile($path, $this->gateway->readFile($context->server, $path));
+        $content = $this->redactor->redactFile($path, mb_scrub($this->gateway->readFile($context->server, $path), 'UTF-8'));
 
         return $this->support->result($this->slice($path, $content, $start, $end));
     }
@@ -75,7 +75,7 @@ final class ReadFileTool extends ReadOnlyTool
             return __('minepilot::tools.read_file.empty', ['path' => $path]);
         }
 
-        $lines = preg_split('/\R/', $content) ?: [];
+        $lines = preg_split('/\r\n|\n|\r/', $content) ?: [];
         $total = count($lines);
         $from = min($start ?? 1, $total);
         $to = min($end ?? $total, $total);

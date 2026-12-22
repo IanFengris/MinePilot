@@ -10,11 +10,14 @@ namespace MinePilot\Sources;
 final class SafeFileName
 {
     /** @var list<string> */
-    public const EXTENSIONS = ['jar', 'zip'];
+    public const EXTENSIONS = ['jar', 'zip', 'phar'];
 
     private const PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._+()\[\] -]{0,200}$/';
 
-    /** The name when it is a plain .jar/.zip file name without any path part, otherwise null. */
+    /**
+     * The name when it is a plain .jar/.zip/.phar file name without any path part, otherwise null.
+     * Whether the server can run that type is decided by ContentDirectories::allowsFileName().
+     */
     public static function clean(string $name): ?string
     {
         if ($name !== basename($name) || str_contains($name, '..') || preg_match(self::PATTERN, $name) !== 1) {

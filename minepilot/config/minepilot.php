@@ -45,6 +45,13 @@ return [
     // Largest file (bytes) the AI may read from a server in one call.
     'max_file_read_bytes' => 512000,
 
+    // Largest downloaded plugin or mod (bytes) read back to check the source's hash (64 MiB). The file is held
+    // in memory, so keep this below the queue worker's PHP memory_limit.
+    'content_hash_max_bytes' => 67108864,
+
+    // Largest server log (bytes) read_console opens to return its last lines (8 MiB).
+    'console_log_max_bytes' => 8388608,
+
     // Largest single attachment (bytes) a user may upload to the chat (10 MiB).
     'max_attachment_bytes' => 10485760,
 
@@ -233,7 +240,7 @@ return [
     // Longest name (bytes) of a backup the AI may create.
     'backup_name_max_length' => 100,
 
-    // Longest unified diff (bytes) stored on the plan card; longer diffs are cut with a note.
+    // Longest unified diff (bytes) stored on the plan card; a step with a longer diff is refused.
     // NOTE: previews hold UNREDACTED file content; MC-12 must redact before the AI sees them.
     'plan_diff_max_chars' => 20000,
 

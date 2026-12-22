@@ -28,7 +28,7 @@ interface ServerGateway
 {
     // ---- read ----
 
-    public function readFile(Server $s, string $path): string;
+    public function readFile(Server $s, string $path, ?int $maxBytes = null): string;
 
     /** @return list<FileEntry> */
     public function listDirectory(Server $s, string $path): array;

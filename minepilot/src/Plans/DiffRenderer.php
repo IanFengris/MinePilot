@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Plans;
 
+use MinePilot\Plans\Exceptions\InvalidPlan;
 use SebastianBergmann\Diff\Differ;
 use SebastianBergmann\Diff\Output\UnifiedDiffOutputBuilder;
 
@@ -15,25 +16,37 @@ use SebastianBergmann\Diff\Output\UnifiedDiffOutputBuilder;
  *
  * SECURITY: the diff is built from the RAW old file, so it can contain secrets. It is shown to the approving
  * user only (who may read the file). MC-12 (PlanReviewer / prompt rebuild) must pass previews through
- * SecretRedactor::redactFile before the AI sees them. Truncation is by whole characters (mb_strcut), so
- * the stored text stays valid UTF-8 for Livewire/JSON.
+ * SecretRedactor::redactFile before the AI sees them. A diff over the cap is refused, never cut: the user
+ * must see everything they approve. Invalid bytes are scrubbed so the stored text is valid for Livewire/JSON.
  */
 final class DiffRenderer
 {
     /** Used when config('minepilot.plan_diff_max_chars') is missing. */
     private const DEFAULT_MAX_CHARS = 20000;
 
+    /** @throws InvalidPlan when the diff is longer than plan_diff_max_chars */
     public function unified(string $path, string $old, string $new): string
     {
         $header = sprintf("--- a/%s\n+++ b/%s\n", $path, $path);
-        $diff = (new Differ(new UnifiedDiffOutputBuilder($header)))->diff($old, $new);
+        $diff = (new Differ(new UnifiedDiffOutputBuilder($header)))->diff(self::lines($old), self::lines($new));
 
         $max = (int) config('minepilot.plan_diff_max_chars', self::DEFAULT_MAX_CHARS);
-        if (strlen($diff) <= $max) {
-            return $diff;
+        if (strlen($diff) > $max) {
+            throw new InvalidPlan('diff_too_large', ['path' => $path, 'max' => $max]);
         }
 
-        return mb_strcut($diff, 0, $max, 'UTF-8')."\n".__('minepilot::plans.diff.truncated')."\n";
+        return mb_scrub($diff, 'UTF-8');
+    }
+
+    /**
+     * Lines with their line ending. The differ would split a string with "\R" on bytes, which cuts characters
+     * that contain byte 0x85, such as "✅".
+     *
+     * @return list<string>
+     */
+    public static function lines(string $text): array
+    {
+        return preg_split('/(?<=\n)|(?<=\r)(?!\n)/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 
     /** @return array{added: int, removed: int} counts of changed lines in a unified diff */

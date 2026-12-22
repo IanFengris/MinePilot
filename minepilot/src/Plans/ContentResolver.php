@@ -46,7 +46,7 @@ class ContentResolver
             ?? throw new InvalidPlan('content_unsupported');
 
         $version = $this->findVersion($source->versions($projectId, $this->filter($detected)), $versionId);
-        $this->assertDownloadable($version);
+        $this->assertDownloadable($version, $detected->software);
 
         $report = $this->checker->check($version, $detected, $this->scanner->scan($server, true, $detected->software));
 
@@ -85,11 +85,14 @@ class ContentResolver
         throw new InvalidPlan('content_version');
     }
 
-    private function assertDownloadable(ContentVersion $version): void
+    private function assertDownloadable(ContentVersion $version, ServerSoftware $software): void
     {
         // SECURITY: the file name comes from a third party; only a plain .jar/.phar name may reach the gateway.
         if (! $this->directories->isContentFileName($version->fileName)) {
             throw new InvalidPlan('content_file_name');
+        }
+        if (! $this->directories->allowsFileName($version->fileName, $software)) {
+            throw new InvalidPlan('content_file_type');
         }
         if (! preg_match('#^https?://#i', $version->downloadUrl)) {
             throw new InvalidPlan('content_manual');

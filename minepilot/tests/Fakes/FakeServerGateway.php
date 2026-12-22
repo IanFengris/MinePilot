@@ -65,6 +65,9 @@ final class FakeServerGateway implements ServerGateway
 
     public bool $failBackups = false;
 
+    /** @var array<string, int|null> path => the $maxBytes of its last read */
+    public array $readLimits = [];
+
     private readonly GatewayPaths $paths;
 
     public function __construct()
@@ -80,8 +83,10 @@ final class FakeServerGateway implements ServerGateway
         return $this;
     }
 
-    public function readFile(Server $s, string $path): string
+    public function readFile(Server $s, string $path, ?int $maxBytes = null): string
     {
+        $this->readLimits[$this->norm($path)] = $maxBytes;
+
         return $this->files[$this->norm($path)] ?? throw new RuntimeException('File not found: '.$path);
     }
 

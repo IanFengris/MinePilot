@@ -147,6 +147,7 @@ test('test_trimming_keeps_unanswered_calls_and_running_events', function () {
 });
 
 test('test_a_report_that_cannot_get_the_counter_lock_can_be_repeated', function () {
+    Carbon\Carbon::setTestNow(); // Pelican freezes the clock; waiting for a lock would never time out
     [$f, $launch] = queuedTwo();
     $ref = $launch->ref;
     $lock = Cache::lock(CacheKeys::subagentPendingLock($ref->conversationId, $ref->runId, $launch->token), 60);

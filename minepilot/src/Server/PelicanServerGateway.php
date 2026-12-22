@@ -44,10 +44,10 @@ final class PelicanServerGateway implements ServerGateway
         $this->paths = new GatewayPaths($guard);
     }
 
-    public function readFile(Server $s, string $path): string
+    public function readFile(Server $s, string $path, ?int $maxBytes = null): string
     {
         $rel = $this->paths->allowed($path);
-        $limit = (int) config('minepilot.max_file_read_bytes');
+        $limit = $maxBytes ?? (int) config('minepilot.max_file_read_bytes');
         $entry = $this->find($s, $rel) ?? throw new GatewayFailure('not_found');
 
         if ($entry->isDir) {

@@ -41,7 +41,7 @@ final class ServerPropertiesReader
         }
 
         $values = [];
-        foreach (preg_split('/\R/', $content) ?: [] as $line) {
+        foreach (preg_split('/\r\n|\n|\r/', mb_scrub($content, 'UTF-8')) ?: [] as $line) {
             $line = trim($line);
             if ($line === '' || $line[0] === '#' || ! str_contains($line, '=')) {
                 continue;

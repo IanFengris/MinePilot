@@ -29,7 +29,7 @@ final class SseResponseReader
     public function completedResponse(string $body): array
     {
         $items = [];
-        foreach (preg_split('/\R/', $body) ?: [] as $line) {
+        foreach (preg_split('/\r\n|\n|\r/', $body) ?: [] as $line) {
             $event = $this->decode($line);
             if ($event === null) {
                 continue;

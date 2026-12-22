@@ -76,7 +76,7 @@ final class ReadConsoleTool extends ReadOnlyTool
             return $this->support->error(__('minepilot::tools.errors.no_log'));
         }
 
-        $lines = preg_split('/\R/', rtrim($this->gateway->readFile($context->server, $path))) ?: [];
+        $lines = preg_split('/\r\n|\n|\r/', rtrim(mb_scrub($this->gateway->readFile($context->server, $path, (int) config('minepilot.console_log_max_bytes')), 'UTF-8'))) ?: [];
         $tail = array_slice($lines, -$count);
 
         return $this->support->result(

@@ -9,6 +9,7 @@ namespace MinePilot\Backups;
 use SebastianBergmann\Diff\Differ;
 use SebastianBergmann\Diff\Output\UnifiedDiffOutputBuilder;
 use MinePilot\Models\ChangeRecord;
+use MinePilot\Plans\DiffRenderer;
 use MinePilot\Server\Contracts\ServerGateway;
 use RuntimeException;
 
@@ -45,7 +46,7 @@ final class ChangeDiff
                 continue;
             }
 
-            $diff = $this->differ($snapshot->path)->diff($before, $now);
+            $diff = $this->differ($snapshot->path)->diff(DiffRenderer::lines($before), DiffRenderer::lines($now));
             $parts[] = $diff === '' ? __('minepilot::history.diff.no_change') : $diff;
         }
 

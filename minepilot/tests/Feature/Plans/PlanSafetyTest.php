@@ -100,9 +100,21 @@ test('test_content_install_refuses_an_existing_file_and_deletes_a_download_with_
     expect($f->gateway->pulls)->toBe([])->and($f->gateway->files['plugins/WE.jar'])->toBe('existing');
 });
 
-test('test_truncated_diff_stays_valid_utf8', function () {
+test('test_a_diff_over_the_cap_is_refused_instead_of_cut', function () {
     config(['minepilot.plan_diff_max_chars' => 61]);
-    $diff = app(DiffRenderer::class)->unified('a.txt', "x\n", str_repeat("ä", 80) . "\n");
+
+    expect(fn () => app(DiffRenderer::class)->unified('a.txt', "x\n", str_repeat('ä', 80)."\n"))
+        ->toThrow(InvalidPlan::class);
+});
+
+test('test_diff_does_not_split_characters_that_contain_byte_0x85', function () {
+    $diff = app(DiffRenderer::class)->unified('a.txt', "x\n", "ok ✅ Å done\n");
+
+    expect($diff)->toContain('+ok ✅ Å done'."\n");
+});
+
+test('test_diff_of_a_latin1_file_is_valid_utf8', function () {
+    $diff = app(DiffRenderer::class)->unified('a.txt', "caf\xE9\n", "tea\n");
 
     expect(mb_check_encoding($diff, 'UTF-8'))->toBeTrue();
 });

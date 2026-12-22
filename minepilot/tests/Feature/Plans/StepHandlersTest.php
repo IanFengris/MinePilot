@@ -197,3 +197,26 @@ test('test_content_remove_deletes_only_jars_inside_plugins_or_mods', function ()
         expect(fn () => $handler->validate(new PlanStep(0, StepType::ContentRemove, ['path' => $bad], 'r'), $f->server))->toThrow(InvalidPlan::class);
     }
 });
+
+test('test_content_install_preview_shows_the_project_and_the_full_url_with_control_characters_encoded', function () {
+    $f = F::make();
+    $url = 'https://files.example.com/'.str_repeat('a', 200)."/x.jar\n\u{202E}evil";
+    $version = new ContentVersion('v1', 'X', 'x.jar', $url, null, null, [], [], 'a', 'direct_url', false);
+    $f->resolver->result = new ResolvedContent($version, 'plugins', true, []);
+    $step = new PlanStep(0, StepType::ContentInstall, ['source' => 'direct_url', 'project_id' => 'owner/repo', 'version_id' => 'v1'], 'r');
+
+    $summary = app(StepHandlerRegistry::class)->get(StepType::ContentInstall)->preview($step, $f->server)->summary;
+
+    expect($summary)->toContain('owner/repo')->toContain(str_repeat('a', 200).'/x.jar%0A%E2%80%AEevil');
+});
+
+test('test_content_install_reads_the_download_back_with_the_hash_cap', function () {
+    $f = F::make();
+    $content = 'downloaded:https://cdn.example/we.jar';
+    $version = new ContentVersion('v1', 'WE', 'WE.jar', 'https://cdn.example/we.jar', sha1($content), null, [], [], 'a', 'modrinth', true);
+    $f->resolver->result = new ResolvedContent($version, 'plugins', true, []);
+
+    [, $ok] = runStep($f, StepType::ContentInstall, ['source' => 'modrinth', 'project_id' => 'p', 'version_id' => 'v1']);
+
+    expect($ok)->toBeTrue()->and($f->gateway->readLimits['plugins/WE.jar'])->toBe((int) config('minepilot.content_hash_max_bytes'));
+});

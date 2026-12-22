@@ -15,9 +15,10 @@ use MinePilot\Sources\Dto\ContentVersion;
 use MinePilot\Web\SafeHttp;
 
 /**
- * Direct download URL given by a user: no API, no base URL. The URL is checked with the SSRF validator and then
+ * Direct download URL, passed in as the query/project id. It may come from the user OR from the AI, so it is
+ * untrusted and shown in full on the plan card. No API, no base URL. The URL is checked with the SSRF validator and then
  * probed with one HEAD request through SafeHttp (MC-22: SafeHttp::head). The file name comes from
- * Content-Disposition or the URL path and must be a plain .jar/.zip name. Nothing is known about game versions,
+ * Content-Disposition or the URL path and must be a plain .jar/.zip/.phar name. Nothing is known about game versions,
  * loaders or hashes, and the file is never trusted (trusted=false), so the checker always warns.
  */
 final class DirectUrlSource implements ContentSource

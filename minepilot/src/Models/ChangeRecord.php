@@ -1,0 +1,70 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+namespace MinePilot\Models;
+
+use App\Models\Server;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Database\Factories\ChangeRecordFactory;
+use MinePilot\Enums\ChangeStatus;
+use MinePilot\Enums\StepType;
+
+/**
+ * Permanent audit entry for one applied (or failed) plan step.
+ * unique(plan_hash, step_index) is the idempotency key for re-running a plan.
+ *
+ * @property int $id
+ * @property string $uuid
+ * @property ChangeStatus $status
+ * @property StepType $step_type
+ */
+class ChangeRecord extends Model
+{
+    /** @use HasFactory<ChangeRecordFactory> */
+    use HasFactory;
+
+    protected $table = 'minepilot_change_records';
+
+    /** @var list<string> */
+    protected $guarded = ['id'];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'status' => ChangeStatus::class,
+            'step_type' => StepType::class,
+            'step_index' => 'integer',
+        ];
+    }
+
+    protected static function newFactory(): ChangeRecordFactory
+    {
+        return ChangeRecordFactory::new();
+    }
+
+    /** @return BelongsTo<Server, $this> */
+    public function server(): BelongsTo
+    {
+        return $this->belongsTo(Server::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return HasMany<FileSnapshot, $this> */
+    public function snapshots(): HasMany
+    {
+        return $this->hasMany(FileSnapshot::class, 'change_record_id');
+    }
+}

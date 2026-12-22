@@ -1,0 +1,13 @@
+MinePilot — AI assistant for Minecraft servers on Pelican Panel
+Copyright (C) 2026 IanFengris
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 3 (see LICENSE).
+
+Additional terms under GPL-3.0 Section 7(b) and 7(c):
+1. You must keep this NOTICE file and all author attributions intact.
+2. Modified versions that you distribute must state clearly, in their README
+   and in their plugin description, that they are a fork:
+   "This project is a modified fork of MinePilot, originally created by IanFengris."
+3. Modified versions must not claim to be the original MinePilot or imply
+   endorsement by IanFengris.

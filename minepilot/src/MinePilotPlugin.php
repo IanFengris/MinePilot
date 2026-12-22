@@ -1,0 +1,104 @@
+<?php
+// MinePilot — AI assistant for Minecraft servers on Pelican Panel.
+// Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
+// terms; see LICENSE and NOTICE in the project root.
+declare(strict_types=1);
+
+namespace MinePilot;
+
+use App\Contracts\Plugins\HasPluginSettings;
+use App\Traits\EnvironmentWriterTrait;
+use Filament\Contracts\Plugin;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Panel;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Facades\Blade;
+
+/**
+ * Filament plugin entry point: registers MinePilot's pages and resources per
+ * panel, the status pill on the server panel, and the admin settings form.
+ * Never contains business logic; that lives in the service layers.
+ */
+final class MinePilotPlugin implements HasPluginSettings, Plugin
+{
+    use EnvironmentWriterTrait;
+
+    /** Panel that has a tenant (the server) and therefore shows the status pill. */
+    private const SERVER_PANEL_ID = 'server';
+
+    public function getId(): string
+    {
+        return 'minepilot';
+    }
+
+    public function register(Panel $panel): void
+    {
+        $id = str($panel->getId())->title();
+
+        $panel->discoverPages(
+            plugin_path($this->getId(), "src/Filament/$id/Pages"),
+            "MinePilot\\Filament\\$id\\Pages",
+        );
+        $panel->discoverResources(
+            plugin_path($this->getId(), "src/Filament/$id/Resources"),
+            "MinePilot\\Filament\\$id\\Resources",
+        );
+
+        if ($panel->getId() === self::SERVER_PANEL_ID) {
+            // Livewire component alias is registered in MinePilotServiceProvider::boot().
+            $panel->renderHook(
+                PanelsRenderHook::TOPBAR_END,
+                fn (): string => Blade::render("@livewire('minepilot-status-pill')"),
+            );
+        }
+    }
+
+    public function boot(Panel $panel): void
+    {
+        // Nothing to do at runtime yet.
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getSettingsFormData(): array
+    {
+        return [
+            'chatgpt_plan_login' => (bool) config('minepilot.chatgpt_plan_login'),
+            'allow_private_ollama' => (bool) config('minepilot.allow_private_ollama'),
+            'searxng_url' => (string) config('minepilot.searxng_url', ''),
+        ];
+    }
+
+    /**
+     * @return array<int, \Filament\Schemas\Components\Component>
+     */
+    public function getSettingsForm(): array
+    {
+        return [
+            Toggle::make('chatgpt_plan_login')
+                ->label(trans('minepilot::admin.settings.chatgpt_plan_login'))
+                ->helperText(trans('minepilot::admin.settings.chatgpt_plan_login_help')),
+            Toggle::make('allow_private_ollama')
+                ->label(trans('minepilot::admin.settings.allow_private_ollama'))
+                ->helperText(trans('minepilot::admin.settings.allow_private_ollama_help')),
+            TextInput::make('searxng_url')
+                ->label(trans('minepilot::admin.settings.searxng_url'))
+                ->helperText(trans('minepilot::admin.settings.searxng_url_help'))
+                ->url(),
+        ];
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $data
+     */
+    public function saveSettings(array $data): void
+    {
+        $this->writeToEnvironment([
+            'MINEPILOT_CHATGPT_PLAN_LOGIN' => empty($data['chatgpt_plan_login']) ? 'false' : 'true',
+            'MINEPILOT_ALLOW_PRIVATE_OLLAMA' => empty($data['allow_private_ollama']) ? 'false' : 'true',
+            'MINEPILOT_SEARXNG_URL' => (string) ($data['searxng_url'] ?? ''),
+        ]);
+    }
+}

@@ -1,0 +1,15 @@
+# Run from the Pelican checkout: cd <panel> && vendor/bin/phpstan analyse -c plugins/minepilot/phpstan.neon
+# Pelican 1.0.0 ships Larastan 3, so it is always available there.
+includes:
+    - ../../vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+        - config
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # Same ignores Pelican uses for Filament/Eloquent generics.
+        - identifier: argument.templateType
+        - identifier: missingType.generics

@@ -36,7 +36,11 @@ final class MessagePresenter
 
     public function html(string $markdown): string
     {
-        return Str::markdown($markdown, ['html_input' => 'strip', 'allow_unsafe_links' => false]);
+        return Str::markdown($markdown, [
+            'html_input' => 'strip',
+            'allow_unsafe_links' => false,
+            'max_nesting_level' => (int) config('minepilot.markdown_max_nesting'),
+        ], [new SafeMarkdownExtension()]);
     }
 
     /** Only http(s) addresses become links. */

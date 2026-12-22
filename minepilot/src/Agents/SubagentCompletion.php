@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace MinePilot\Agents;
 
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use MinePilot\Jobs\FinishSubagentsJob;
@@ -14,12 +15,15 @@ use MinePilot\Support\CacheKeys;
 use Throwable;
 
 /**
- * Replaces Bus::batch (R-3 B1). One atomic cache counter per spawn call (conversation + run + token) holds the
+ * Replaces Bus::batch (R-3 B1). One lock-guarded cache counter per spawn call (conversation + run + token) holds the
  * number of subagents still working. Each finished subagent decrements it exactly once (a per-agent mark stops a
  * double report); whoever reaches zero queues FinishSubagentsJob. Needs only the cache, no database table.
  */
 final class SubagentCompletion
 {
+    /** Lifetime of the counter lock and the longest wait for it; it only guards three cache calls. */
+    private const LOCK_SECONDS = 10;
+
     public function __construct(private readonly Dispatcher $bus, private readonly SubagentFinisher $finisher)
     {
     }
@@ -50,16 +54,38 @@ final class SubagentCompletion
         if (! Cache::add(CacheKeys::subagentDone($ref->conversationId, $ref->runId, $token, $agentId), 1, $this->ttl())) {
             return;
         }
-        $key = CacheKeys::subagentPending($ref->conversationId, $ref->runId, $token);
-        if (! Cache::has($key)) {
-            return;
-        }
-        if (Cache::decrement($key) > 0) {
-            return;
-        }
+        try {
+            $last = $this->countDown($ref, $token);
+        } catch (LockTimeoutException $error) {
+            // Not counted: take the mark back, so failed() of this job can report the agent again.
+            Cache::forget(CacheKeys::subagentDone($ref->conversationId, $ref->runId, $token, $agentId));
 
-        Cache::forget($key);
-        $this->finish($ref, $token, $agentIds);
+            throw $error;
+        }
+        if ($last) {
+            $this->finish($ref, $token, $agentIds);
+        }
+    }
+
+    /**
+     * True for the report that brought the counter to zero. Locked, because decrement is a plain read and
+     * write on Pelican's default file cache and two workers could lose one (R-4 S3).
+     *
+     * @throws LockTimeoutException
+     */
+    private function countDown(SubagentRunRef $ref, string $token): bool
+    {
+        $key = CacheKeys::subagentPending($ref->conversationId, $ref->runId, $token);
+        $lock = Cache::lock(CacheKeys::subagentPendingLock($ref->conversationId, $ref->runId, $token), self::LOCK_SECONDS);
+
+        return (bool) $lock->block(self::LOCK_SECONDS, static function () use ($key): bool {
+            if (! Cache::has($key) || Cache::decrement($key) > 0) {
+                return false;
+            }
+            Cache::forget($key);
+
+            return true;
+        });
     }
 
     /** @param list<string> $agentIds */

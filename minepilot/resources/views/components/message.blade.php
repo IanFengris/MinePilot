@@ -5,7 +5,7 @@
 <article class="mp-message {{ $fromUser ? 'mp-message--user' : 'mp-message--assistant' }}">
     <p class="mp-muted">
         {{ $fromUser ? __('minepilot::assistant.messages.you') : __('minepilot::assistant.messages.assistant') }}
-        <time datetime="{{ $message->createdAt->toIso8601String() }}">{{ $message->createdAt->format('H:i') }}</time>
+        <time datetime="{{ $message->createdAt->toIso8601String() }}">{{ $message->createdAt->setTimezone($timezone)->format('H:i') }}</time>
     </p>
 
     @if ($fromUser)

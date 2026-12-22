@@ -91,17 +91,32 @@ final class PlanService
     public function setExclusions(User $user, Server $server, ConversationRef $ref, array $exclusions): int
     {
         $count = 0;
-        try {
-            $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $exclusions, &$count): void {
-                $this->assertCurrent($state, $ref);
-                $state->exclusions = Exclusions::merge([], $exclusions);
-                $count = count($state->exclusions);
-            });
-        } catch (InvalidPlan) {
-            return 0;
-        }
+        $this->changeExclusions($user, $server, $ref, static function () use ($exclusions, &$count): array {
+            $merged = Exclusions::merge([], $exclusions);
+            $count = count($merged);
+
+            return $merged;
+        });
 
         return $count;
+    }
+
+    /**
+     * Changes the stored list under the conversation lock, so nothing a running plan proposal adds gets lost.
+     *
+     * @param  \Closure(list<string>): list<string>  $change
+     * @return bool false when the reference is stale
+     */
+    public function changeExclusions(User $user, Server $server, ConversationRef $ref, \Closure $change): bool
+    {
+        try {
+            return $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $change): void {
+                $this->assertCurrent($state, $ref);
+                $state->exclusions = Exclusions::merge([], $change($state->exclusions));
+            }) !== null;
+        } catch (InvalidPlan) {
+            return false;
+        }
     }
 
     /** @return int number of plans superseded; 0 when the reference is stale */

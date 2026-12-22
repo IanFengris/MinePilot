@@ -1,5 +1,6 @@
 /* MinePilot — AI assistant for Minecraft servers on Pelican Panel. Copyright (C) 2026 IanFengris. GPL-3.0-only with additional terms; see LICENSE and NOTICE. */
-/* Layout of the AI Assistant page. Surfaces are mixed from the text colour, so light and dark mode both work. */
+/* Loaded on every panel page (MinePilotPlugin): Pelican's Tailwind build does not scan plugin views, so only mp-* rules are used. */
+/* Surfaces are mixed from the text colour, so light and dark mode both work. */
 .mp-chat, .mp-stack, .mp-composer { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 .mp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .mp-header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; }
@@ -40,6 +41,42 @@
 .dark .mp-modal__panel { background: #18181b; }
 .mp-entry { display: flex; align-items: center; gap: 0.5rem; text-align: start; padding: 0.25rem 0.5rem; border-radius: 0.375rem; }
 .mp-entry:hover, .mp-entry:focus-visible { background: color-mix(in srgb, currentColor 8%, transparent); }
+.mp-small { font-size: 0.875rem; }
+.mp-strong { font-weight: 600; }
+.mp-break { overflow-wrap: anywhere; word-break: break-all; }
+.mp-space { margin-top: 0.75rem; }
+.mp-scroll { overflow-x: auto; }
+.mp-cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); }
+.mp-box { border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 0.5rem; }
+.mp-box__summary { cursor: pointer; user-select: none; padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 500; }
+.mp-box__body { display: flex; flex-direction: column; gap: 0.5rem; padding: 0 1rem 0.75rem; }
+.mp-tag { border-radius: 0.25rem; padding: 0.125rem 0.375rem; font-size: 0.75rem; background: color-mix(in srgb, currentColor 8%, transparent); }
+.mp-pre--box { max-height: 12rem; border-radius: 0.25rem; padding: 0.5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+.mp-table { width: 100%; text-align: start; }
+.mp-table th, .mp-table td { padding: 0.25rem 1rem 0.25rem 0; text-align: start; font-weight: inherit; }
+.mp-table thead th { font-weight: 600; }
+.mp-diff { overflow-x: auto; border-radius: 0.5rem; padding: 0.75rem; font-size: 0.75rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+.mp-diff__line { display: block; }
+.mp-diff__line--file { font-weight: 600; opacity: 0.8; }
+.mp-diff__line--add { color: var(--success-700, green); background: color-mix(in srgb, var(--success-500, green) 12%, transparent); }
+.mp-diff__line--del { color: var(--danger-700, red); background: color-mix(in srgb, var(--danger-500, red) 12%, transparent); }
+.mp-diff__line--hunk { color: var(--primary-600, currentColor); }
+.dark .mp-diff__line--add { color: var(--success-400, lightgreen); }
+.dark .mp-diff__line--del { color: var(--danger-400, salmon); }
+.dark .mp-diff__line--hunk { color: var(--primary-400, currentColor); }
+.mp-meter { display: flex; flex-direction: column; gap: 0.25rem; min-width: 8rem; }
+.mp-meter__track { height: 0.5rem; width: 100%; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, currentColor 15%, transparent); }
+.mp-meter__bar { height: 100%; background: var(--success-500, green); }
+.mp-meter__bar--warn { background: var(--warning-500, orange); }
+.mp-meter__bar--near { background: var(--danger-500, red); }
+.mp-pill { display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid currentColor; border-radius: 999px; padding: 0.25rem 0.75rem; font-size: 0.875rem; font-weight: 500; }
+.mp-pill--working { color: var(--primary-600, currentColor); background: color-mix(in srgb, var(--primary-500, gray) 10%, transparent); }
+.mp-pill--waiting { color: var(--warning-700, currentColor); background: color-mix(in srgb, var(--warning-500, orange) 12%, transparent); }
+.mp-pill--failed { color: var(--danger-700, currentColor); background: color-mix(in srgb, var(--danger-500, red) 12%, transparent); }
+.dark .mp-pill--working { color: var(--primary-400, currentColor); }
+.dark .mp-pill--waiting { color: var(--warning-400, currentColor); }
+.dark .mp-pill--failed { color: var(--danger-400, currentColor); }
+.mp-exclusion { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 @media (max-width: 40rem) {
     .mp-header { flex-direction: column; align-items: stretch; }
     .mp-header__actions { margin-inline-start: 0; }

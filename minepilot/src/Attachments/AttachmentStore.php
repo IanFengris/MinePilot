@@ -29,13 +29,14 @@ final class AttachmentStore
         string $mime,
         string $contents,
         ?string $sourcePath = null,
+        ?string $grantedAt = null,
     ): Attachment {
         $id = (string) Str::uuid();
         $path = $this->directory($userId, $serverId).'/'.$id;
         $attachment = new Attachment($id, $name, $kind, strlen($contents), $mime);
 
         $this->disk()->put($path, $contents);
-        $this->disk()->put($path.self::META_SUFFIX, (string) json_encode([...$attachment->toArray(), 'source_path' => $sourcePath]));
+        $this->disk()->put($path.self::META_SUFFIX, (string) json_encode([...$attachment->toArray(), 'source_path' => $sourcePath, 'granted_at' => $grantedAt]));
 
         return $attachment;
     }
@@ -66,7 +67,26 @@ final class AttachmentStore
             (string) $meta['mime'],
         );
 
-        return new StoredAttachment($attachment, $path, isset($meta['source_path']) ? (string) $meta['source_path'] : null);
+        return new StoredAttachment(
+            $attachment,
+            $path,
+            isset($meta['source_path']) ? (string) $meta['source_path'] : null,
+            isset($meta['granted_at']) ? (string) $meta['granted_at'] : null,
+        );
+    }
+
+    /** @return list<StoredAttachment> every attachment of this user on this server */
+    public function all(int $userId, int $serverId): array
+    {
+        $found = [];
+        foreach ($this->disk()->files($this->directory($userId, $serverId)) as $file) {
+            $stored = str_ends_with($file, self::META_SUFFIX) ? $this->find($userId, $serverId, basename($file, self::META_SUFFIX)) : null;
+            if ($stored !== null) {
+                $found[] = $stored;
+            }
+        }
+
+        return $found;
     }
 
     public function contents(StoredAttachment $stored): string

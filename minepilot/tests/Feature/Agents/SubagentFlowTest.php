@@ -204,3 +204,15 @@ test('test_jobs_carry_all_ids_and_never_retry', function () {
         ->and([$jobs[0]->userId, $jobs[0]->serverId, $jobs[0]->conversationId, $jobs[0]->runId])
         ->toBe([$ref->userId, $ref->serverId, $ref->conversationId, $ref->runId]);
 });
+
+test('test_reports_are_delivered_without_resuming_while_the_run_waits_or_executes', function (RunStatus $status) {
+    [$f, $jobs, $ref] = spawnThree();
+    runAll($f, $jobs, (new FakeProviderAdapter())->queueText('a')->queueText('b')->queueText('c'));
+    $f->store->update($ref->userId, $ref->serverId, fn (ConversationState $s) => $s->runStatus = $status);
+
+    finishAll($f, $jobs, $ref);
+
+    expect(toolMessages($f)[0]->text)->toContain('[subagents:done:')
+        ->and($f->store->get($ref->userId, $ref->serverId)->runStatus)->toBe($status)
+        ->and($f->resumes->calls)->toBe([]);
+})->with([RunStatus::WaitingForUser, RunStatus::Executing]);

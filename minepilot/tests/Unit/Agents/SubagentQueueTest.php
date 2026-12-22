@@ -145,3 +145,18 @@ test('test_trimming_keeps_unanswered_calls_and_running_events', function () {
         ->and($state->messages[0]->id)->toBe('2')
         ->and($state->summarizedUntil)->toBe(2);
 });
+
+test('test_a_report_that_cannot_get_the_counter_lock_can_be_repeated', function () {
+    [$f, $launch] = queuedTwo();
+    $ref = $launch->ref;
+    $lock = Cache::lock(CacheKeys::subagentPendingLock($ref->conversationId, $ref->runId, $launch->token), 60);
+    expect($lock->get())->toBeTrue();
+
+    expect(fn () => $f->completion->done($ref, $launch->token, 'sub-1', $launch->agentIds))
+        ->toThrow(Illuminate\Contracts\Cache\LockTimeoutException::class);
+    $lock->release();
+    $f->completion->done($ref, $launch->token, 'sub-1', $launch->agentIds);
+    $f->completion->done($ref, $launch->token, 'sub-2', $launch->agentIds);
+
+    Queue::assertPushed(FinishSubagentsJob::class, 1);
+});

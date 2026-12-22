@@ -7,6 +7,8 @@ declare(strict_types=1);
 require_once __DIR__.'/ActivityFixtures.php';
 
 use Carbon\CarbonImmutable;
+use MinePilot\Activity\ActivityDashboard;
+use MinePilot\Activity\DurationFormatter;
 use MinePilot\Ai\Dto\Usage;
 use MinePilot\Activity\ChangeItem;
 use MinePilot\Conversation\StoredMessage;
@@ -18,7 +20,12 @@ test('test_dashboard_renders_collapsed_sections_from_state', function () {
     $state->addUsage('main', new Usage(1200, 30));
     $change = new ChangeItem('c1', 'Edit motd', '/server.properties', 'Edit file', CarbonImmutable::now(), "--- a\n+++ b\n-old\n+new", null);
 
-    $html = view('minepilot::components.activity-dashboard', ['state' => $state, 'changes' => [$change]])->render();
+    $html = view('minepilot::components.activity-dashboard', [
+        'dashboard' => app(ActivityDashboard::class)->build($state),
+        'durations' => new DurationFormatter(),
+        'timezone' => 'UTC',
+        'changes' => [$change],
+    ])->render();
 
     expect(substr_count($html, '<details'))->toBe(6)
         ->and($html)->not->toContain('<details open')

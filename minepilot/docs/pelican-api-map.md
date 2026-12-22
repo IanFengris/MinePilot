@@ -146,7 +146,7 @@ Pelican 1.0.0 uses **Pest 4** on top of PHPUnit (`phpunit.xml` suites Integratio
 Because the plugin loader is disabled in tests, MinePilot's `tests/Pest.php` registers the PSR-4 maps itself, binds `MinePilot\Tests\TestCase` to `tests/Unit` and `MinePilot\Tests\FeatureTestCase` to `tests/Feature`, and the base classes register config, translator, view namespaces and the service provider. Run from a Pelican checkout with the plugin in `plugins/minepilot`:
 
 ```
-vendor/bin/pest plugins/minepilot/tests
+vendor/bin/pest --test-directory=plugins/minepilot/tests plugins/minepilot/tests
 vendor/bin/pint --test --config plugins/minepilot/pint.json plugins/minepilot/src
 vendor/bin/phpstan analyse -c plugins/minepilot/phpstan.neon --memory-limit=-1
 ```

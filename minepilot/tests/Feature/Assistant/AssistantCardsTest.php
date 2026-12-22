@@ -119,3 +119,10 @@ test('test_the_page_polls_only_while_a_run_is_active', function () {
     $f->store()->update($f->user->id, $f->server->id, fn (ConversationState $s) => $s->runStatus = RunStatus::WaitingForUser);
     A::page($f)->assertDontSeeHtml('wire:poll');
 });
+
+test('test_plan_card_renders_working_click_handlers', function () {
+    $f = A::make();
+    $plan = assistantOpenPlan($f);
+
+    A::page($f)->assertDontSeeHtml('@js(')->assertSeeHtml("approvePlan('".$plan->id."'");
+});

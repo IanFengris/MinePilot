@@ -24,6 +24,7 @@ return [
     'plan_not_approvable' => 'This plan cannot be approved: :reason',
     'backup_failed' => 'The backup failed, so nothing was changed.',
     'file_changed_since_proposal' => 'The file ":path" changed since the plan was proposed. Ask for a new plan.',
+    'server_conflict' => 'The server is suspended, installing, restoring or transferring, so nothing was changed.',
     'unsafe_url' => 'This address is not allowed.',
     'redacted_content_write' => 'The change contains a redacted secret placeholder and was refused.',
 ];

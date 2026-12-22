@@ -7,7 +7,7 @@
     @foreach ($items as $item)
         <div class="mp-step">
             <strong>{{ $item['name'] }}</strong>
-            <span class="mp-muted">{{ __('minepilot::assistant.preview.kind', ['kind' => $item['kind']]) }}</span>
+            <span class="mp-muted">{{ __('minepilot::assistant.preview.kind', ['kind' => __('minepilot::attachments.kinds.'.$item['kind'])]) }}</span>
             @if (isset($item['note']))
                 <p class="mp-muted">{{ $item['note'] }}</p>
             @endif

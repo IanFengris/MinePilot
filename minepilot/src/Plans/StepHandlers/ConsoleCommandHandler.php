@@ -31,6 +31,9 @@ final class ConsoleCommandHandler implements StepHandler
     /** Used when config('minepilot.plan_command_max_length') is missing. */
     private const DEFAULT_MAX_LENGTH = 1000;
 
+    /** Vanilla and proxy commands that change who may join or who has rights. */
+    private const PLAYER_COMMANDS = ['op', 'deop', 'whitelist', 'ban', 'ban-ip', 'pardon', 'pardon-ip', 'kick'];
+
     public function __construct(private readonly ServerGateway $gateway)
     {
     }
@@ -43,7 +46,14 @@ final class ConsoleCommandHandler implements StepHandler
     /** @return list<AiPermission> */
     public function requiredPermissions(PlanStep $step): array
     {
-        return [AiPermission::ConsoleCommand];
+        $words = preg_split('/\s+/', trim(StepParams::of($step)->string('command'))) ?: [''];
+        // "minecraft:op" is the same command as "op".
+        $name = strtolower((string) preg_replace('/^[a-z0-9_.-]+:/i', '', $words[0]));
+
+        // SECURITY: player management needs its own permission on top of console access.
+        return in_array($name, self::PLAYER_COMMANDS, true)
+            ? [AiPermission::ConsoleCommand, AiPermission::PlayerManage]
+            : [AiPermission::ConsoleCommand];
     }
 
     /** @return list<string> */

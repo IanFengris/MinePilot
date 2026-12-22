@@ -17,7 +17,7 @@ Layers (plan section 2.1): UI → Application services → Domain → Infrastruc
               ┌──────────── Queue worker (Pelican's existing worker) ─────────────┐
               │ RunAgentStepJob ─► AgentOrchestrator ─► ProviderAdapter ─► AI API  │
               │        │                └─► ToolRegistry ─► read tools ─► ServerGateway (read)
-              │        └─► RunSubagentJob (Bus::batch, parallel)                   │
+              │        └─► RunSubagentJob (parallel) ─► FinishSubagentsJob         │
               │ ExecutePlanJob ─► PlanExecutor ─► StepHandlers ─► ServerGateway (write) ─► Wings
               │ CompactConversationJob · PruneBackupsJob (scheduler)               │
               └────────────────────────────────────────────────────────────────────┘

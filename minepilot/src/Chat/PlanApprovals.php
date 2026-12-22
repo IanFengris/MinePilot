@@ -24,6 +24,7 @@ use MinePilot\Jobs\ExecutePlanJob;
 use MinePilot\Plans\ApprovalService;
 use MinePilot\Plans\ConversationRef;
 use MinePilot\Plans\Plan;
+use MinePilot\Plans\PlanStepChecker;
 use MinePilot\Support\Clock;
 use MinePilot\Tools\Flow\ProposePlanTool;
 use Throwable;
@@ -42,6 +43,7 @@ final class PlanApprovals
         private readonly Dispatcher $bus,
         private readonly AgentStepDispatcher $dispatcher,
         private readonly Clock $clock,
+        private readonly PlanStepChecker $checker,
     ) {
     }
 
@@ -50,6 +52,10 @@ final class PlanApprovals
      */
     public function approve(User $user, Server $server, ConversationRef $ref, string $planId, string $hash): void
     {
+        // The user may have excluded a path after the plan was proposed.
+        $current = $this->store->get($user->id, $server->id);
+        $this->checker->assertNotExcluded($current?->plans[$planId]?->steps ?? [], $current?->exclusions ?? []);
+
         $plan = $this->approvals->approve($user, $server, $ref, $planId, $hash);
 
         $state = $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $plan): void {

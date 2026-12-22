@@ -76,10 +76,16 @@ final class CacheKeys
         return self::PREFIX.':run:'.$userId.':'.$serverId;
     }
 
-    /** Remaining unfinished subagents of one spawn_subagents call (atomic counter; the last one finishes the batch). */
+    /** Remaining unfinished subagents of one spawn_subagents call (a counter; the last one finishes the batch). */
     public static function subagentPending(string $conversationId, string $runId, string $token): string
     {
         return self::PREFIX.':subagent_pending:'.$conversationId.':'.$runId.':'.$token;
+    }
+
+    /** Lock around the decrement of that counter (the file cache has no atomic decrement). */
+    public static function subagentPendingLock(string $conversationId, string $runId, string $token): string
+    {
+        return self::subagentPending($conversationId, $runId, $token).':lock';
     }
 
     /** Set once per finished subagent so a double report (job end plus failed()) never counts twice. */

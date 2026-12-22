@@ -29,6 +29,7 @@ final class AttachmentController extends Controller
     private const HTTP_UNAUTHORIZED = 401;
     private const HTTP_FORBIDDEN = 403;
     private const HTTP_NOT_FOUND = 404;
+    private const HTTP_CONFLICT = 409;
     private const HTTP_CREATED = 201;
     private const HTTP_UNPROCESSABLE = 422;
 
@@ -47,6 +48,7 @@ final class AttachmentController extends Controller
         // Rule 9.3: the server comes from the user's own access list, never from the id alone.
         $target = $user->accessibleServers()->whereKey($server)->first();
         abort_unless($target instanceof Server, self::HTTP_NOT_FOUND);
+        abort_if($target->isInConflictState(), self::HTTP_CONFLICT);
 
         try {
             $this->access->assertCanUse($user, $target);

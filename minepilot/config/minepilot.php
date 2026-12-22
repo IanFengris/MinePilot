@@ -334,4 +334,18 @@ return [
     // Messages kept in the conversation state. Only messages that are already summarised are dropped, and never
     // a tool call that has no result yet.
     'conversation_max_messages' => 400,
+
+    // ---- R-4 review fixes (UI) ----
+
+    // Seconds the bundled model list is cached after the provider's list could not be fetched.
+    'model_failure_cache_ttl_seconds' => 60,
+
+    // Timeout (seconds) for fetching a provider's model list or testing a connection.
+    'model_list_timeout_seconds' => 10,
+
+    // Deepest nesting of Markdown in an answer; deeper structures stay plain text.
+    'markdown_max_nesting' => 20,
+
+    // How often (ms) the page polls during a run while the activity dashboard is open (it is large to re-render).
+    'poll_interval_dashboard_ms' => 3000,
 ];

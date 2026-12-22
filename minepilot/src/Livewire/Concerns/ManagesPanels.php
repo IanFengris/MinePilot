@@ -52,7 +52,7 @@ trait ManagesPanels
         $items = [];
         if ($this->previewOpen) {
             $this->guard(function ($user, $server) use (&$items): void {
-                $items = $this->chat->previewSharedData($user, $server);
+                $items = $this->chat->previewSharedData($user, $server, $this->uploadIds);
             });
         }
 

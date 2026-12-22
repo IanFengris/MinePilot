@@ -6,7 +6,7 @@
     $colors = ['low' => 'gray', 'medium' => 'warning', 'high' => 'danger'];
     $approvable = $mode->canPropose() && $plan->status->isOpen();
 @endphp
-<x-filament::section compact :heading="__('minepilot::assistant.plan.title').': '.$plan->title">
+<x-filament::section compact :heading="__('minepilot::assistant.plan.heading', ['title' => $plan->title])">
     <div class="mp-stack">
         <p class="mp-row">
             <span class="mp-muted">{{ __('minepilot::assistant.plan.risk') }}</span>
@@ -57,10 +57,10 @@
 
         <p class="mp-muted">{{ $approvable ? __('minepilot::assistant.plan.hint') : __('minepilot::assistant.plan.ask_mode') }}</p>
         <div class="mp-row">
-            <x-filament::button :disabled="! $approvable" wire:click="approvePlan(@js($plan->id), @js($plan->hash), @js($ref->conversationId), @js($ref->runId))">
+            <x-filament::button :disabled="! $approvable" wire:click="approvePlan({{ \Illuminate\Support\Js::from($plan->id) }}, {{ \Illuminate\Support\Js::from($plan->hash) }}, {{ \Illuminate\Support\Js::from($ref->conversationId) }}, {{ \Illuminate\Support\Js::from($ref->runId) }})">
                 {{ __('minepilot::chat.buttons.approve') }}
             </x-filament::button>
-            <x-filament::button color="gray" wire:click="rejectPlan(@js($plan->id), @js($ref->conversationId), @js($ref->runId))">
+            <x-filament::button color="gray" wire:click="rejectPlan({{ \Illuminate\Support\Js::from($plan->id) }}, {{ \Illuminate\Support\Js::from($ref->conversationId) }}, {{ \Illuminate\Support\Js::from($ref->runId) }})">
                 {{ __('minepilot::chat.buttons.reject') }}
             </x-filament::button>
         </div>

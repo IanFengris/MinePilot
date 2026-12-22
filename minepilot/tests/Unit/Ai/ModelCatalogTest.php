@@ -69,14 +69,21 @@ final class ModelCatalogTest extends AdapterTestCase
         Http::assertSentCount(1);
     }
 
-    public function test_provider_failure_falls_back_to_bundled_models_without_caching(): void
+    public function test_provider_failure_falls_back_to_bundled_models_and_is_not_retried_at_once(): void
     {
         Cache::flush();
         Http::fake(['api.openai.com/v1/models' => Http::response(['detail' => 'x'], 500)]);
 
-        $models = $this->app->make(ModelCatalog::class)->forProvider($this->connection(ProviderType::OpenAi));
+        $catalog = $this->app->make(ModelCatalog::class);
+        $connection = $this->connection(ProviderType::OpenAi);
 
-        $this->assertNotEmpty($models);
+        $this->assertNotEmpty($catalog->forProvider($connection));
+        $this->assertNotEmpty($catalog->forProvider($connection));
+        Http::assertSentCount(1);
+
+        $this->travel(config('minepilot.model_failure_cache_ttl_seconds') + 1)->seconds();
+        $catalog->forProvider($connection);
+        Http::assertSentCount(2);
     }
 
     public function test_factory_builds_the_adapter_for_every_provider(): void

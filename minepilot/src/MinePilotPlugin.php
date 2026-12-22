@@ -8,12 +8,15 @@ namespace MinePilot;
 
 use App\Contracts\Plugins\HasPluginSettings;
 use App\Traits\EnvironmentWriterTrait;
+use Filament\Actions\Action;
 use Filament\Contracts\Plugin;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Support\Facades\Blade;
+use MinePilot\Filament\App\Pages\AiConnections;
+use MinePilot\Filament\Server\Support\AssistantAssets;
 
 /**
  * Filament plugin entry point: registers MinePilot's pages and resources per
@@ -26,6 +29,8 @@ final class MinePilotPlugin implements HasPluginSettings, Plugin
 
     /** Panel that has a tenant (the server) and therefore shows the status pill. */
     private const SERVER_PANEL_ID = 'server';
+
+    private const APP_PANEL_ID = 'app';
 
     public function getId(): string
     {
@@ -43,6 +48,22 @@ final class MinePilotPlugin implements HasPluginSettings, Plugin
         $panel->discoverResources(
             plugin_path($this->getId(), "src/Filament/$id/Resources"),
             "MinePilot\\Filament\\$id\\Resources",
+        );
+
+        // Pelican's app panel has no navigation, so the user menu is the way to the AI Connections page.
+        if (in_array($panel->getId(), [self::APP_PANEL_ID, self::SERVER_PANEL_ID], true)) {
+            $panel->userMenuItems([
+                Action::make('minepilotAiConnections')
+                    ->label(fn (): string => trans('minepilot::connections.page.title'))
+                    ->icon('tabler-plug-connected')
+                    ->url(fn (): string => AiConnections::getUrl(panel: self::APP_PANEL_ID)),
+            ]);
+        }
+
+        // Every panel: the status pill, the diff of the change history and the connection cards use these rules.
+        $panel->renderHook(
+            PanelsRenderHook::STYLES_AFTER,
+            fn (): string => (new AssistantAssets())->styleTag(),
         );
 
         if ($panel->getId() === self::SERVER_PANEL_ID) {

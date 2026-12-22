@@ -17,7 +17,6 @@ use MinePilot\Access\AccessGuard;
 use MinePilot\Conversation\StatusReader;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\RunStatus;
-use MinePilot\Filament\Server\Support\AssistantAssets;
 
 /**
  * The per-server "AI Assistant" page (server panel). It only mounts the chat component.
@@ -80,12 +79,6 @@ final class AiAssistant extends Page
         abort_unless($server instanceof Server, 404);
 
         return $server->id;
-    }
-
-    public function styles(): string
-    {
-        // Filament renders the page itself, so there is no constructor to inject into.
-        return app(AssistantAssets::class)->styles();
     }
 
     /** "!" when the AI waits for the user, "…" while it works, nothing otherwise (one cache read). */

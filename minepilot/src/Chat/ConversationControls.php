@@ -8,8 +8,8 @@ namespace MinePilot\Chat;
 
 use App\Models\Server;
 use App\Models\User;
-use Illuminate\Contracts\Bus\Dispatcher;
 use MinePilot\Agents\AgentStepDispatcher;
+use MinePilot\Agents\ForcedStop;
 use MinePilot\Agents\ModelResolver;
 use MinePilot\Agents\ProviderSource;
 use MinePilot\Ai\ModelCatalog;
@@ -21,13 +21,13 @@ use MinePilot\Enums\PendingType;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\InvalidChatInput;
 use MinePilot\Exceptions\NoAiConnection;
-use MinePilot\Jobs\CompactConversationJob;
 use MinePilot\Plans\ConversationRef;
 use MinePilot\Plans\PlanService;
 
 /**
- * The header buttons of the chat: mode, model, Stop, New conversation and Compact now (flows 8.6 and 8.9).
- * Stop only sets flags (or closes a waiting question); a running job ends itself at its next check.
+ * The header buttons of the chat: mode, model, Stop, and New conversation (flows 8.6 and 8.9).
+ * Stop only sets flags (or closes a waiting question); a running job ends itself at its next check. A second
+ * Stop while the run is still cancelling closes it by force, for the case that no job is left to do it.
  */
 final class ConversationControls
 {
@@ -39,7 +39,7 @@ final class ConversationControls
         private readonly ProviderSource $providers,
         private readonly ModelCatalog $catalog,
         private readonly AttachmentService $attachments,
-        private readonly Dispatcher $bus,
+        private readonly ForcedStop $forcedStop,
     ) {
     }
 
@@ -97,7 +97,11 @@ final class ConversationControls
         }
 
         $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state): void {
-            if ($state->runStatus === RunStatus::Running || $state->runStatus === RunStatus::Executing) {
+            if ($state->runStatus === RunStatus::Cancelling) {
+                // Second Stop: the job that should close the run may be gone (killed worker, R-4 S4).
+                $this->replies->resolve($state, __('minepilot::chat.replies.stopped'));
+                $this->forcedStop->close($state);
+            } elseif ($state->runStatus === RunStatus::Running || $state->runStatus === RunStatus::Executing) {
                 $state->cancelRequested = true;
                 $state->runStatus = RunStatus::Cancelling;
             } elseif ($state->runStatus === RunStatus::WaitingForUser) {
@@ -116,10 +120,4 @@ final class ConversationControls
         return $this->store->getOrCreate($user->id, $server->id);
     }
 
-    public function compactNow(User $user, Server $server): void
-    {
-        $state = $this->store->getOrCreate($user->id, $server->id);
-
-        $this->bus->dispatch(new CompactConversationJob($user->id, $server->id, $state->id, $state->runId));
-    }
 }

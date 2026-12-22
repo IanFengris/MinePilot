@@ -5,14 +5,14 @@
   "version": "0.1.0",
   "description": "AI assistant for Minecraft servers. Every change needs your approval.",
   "category": "plugin",
-  "update_url": "https://raw.githubusercontent.com/IanFengris/minepilot/main/update.json",
+  "update_url": "https://raw.githubusercontent.com/IanFengris/MinePilot/main/minepilot/update.json",
   "namespace": "MinePilot",
   "class": "MinePilotPlugin",
   "panels": ["admin", "app", "server"],
   "panel_version": "^1.0.0",
   "api_version": 1,
   "composer_packages": {
-    "firebase/php-jwt": "^6.10",
+    "firebase/php-jwt": "^7.0",
     "sebastian/diff": "^6.0 || ^7.0"
   }
 }

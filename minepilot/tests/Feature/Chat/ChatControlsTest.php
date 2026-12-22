@@ -194,14 +194,12 @@ test('test_set_model_accepts_auto_and_a_listed_model_but_not_a_stranger', functi
         ->toThrow(MinePilot\Exceptions\InvalidChatInput::class);
 });
 
-test('test_compact_now_queues_the_compaction_job_for_this_run', function () {
+test('test_compact_now_says_when_there_is_nothing_to_compact', function () {
     $f = F::make();
-    Bus::fake([MinePilot\Jobs\CompactConversationJob::class]);
-    $state = $f->chat()->conversation($f->user, $f->server);
+    $f->chat()->conversation($f->user, $f->server);
 
-    $f->chat()->compactNow($f->user, $f->server);
-
-    Bus::assertDispatched(MinePilot\Jobs\CompactConversationJob::class, fn ($job): bool => $job->conversationId === $state->id && $job->runId === $state->runId);
+    expect($f->chat()->compactNow($f->user, $f->server))->toBe(MinePilot\Chat\CompactionOutcome::NothingToDo)
+        ->and($f->adapter->requests)->toBe([]);
 });
 
 test('test_every_chat_action_checks_the_use_permission_first', function () {
@@ -228,4 +226,38 @@ test('test_every_chat_action_checks_the_use_permission_first', function () {
         expect($call)->toThrow(AccessDenied::class);
     }
     expect($f->store()->get($outsider->id, $f->server->id))->toBeNull();
+});
+
+test('test_a_second_stop_closes_a_run_whose_job_is_gone', function () {
+    $f = F::make();
+    Bus::fake([RunAgentStepJob::class]); // the job is lost: it never runs
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi');
+    $queued = Bus::dispatched(RunAgentStepJob::class)->first();
+
+    $f->chat()->stop($f->user, $f->server);
+    expect($f->state()->runStatus)->toBe(RunStatus::Cancelling);
+    $f->chat()->stop($f->user, $f->server);
+
+    $state = $f->state();
+    expect($state->runStatus)->toBe(RunStatus::Idle)
+        ->and($state->cancelRequested)->toBeFalse()
+        ->and($state->runId)->not->toBe($queued->runId)
+        ->and(array_map(fn ($e) => $e->type, $state->activity))->toContain(ActivityType::Stopped);
+
+    app()->call([$queued, 'handle']); // a late job writes nothing
+    expect($f->state()->version)->toBe($state->version)->and($f->adapter->requests)->toBe([]);
+});
+
+test('test_a_second_stop_during_an_execution_cancels_the_plan_and_frees_the_chat', function () {
+    $f = F::make();
+    Bus::fake([ExecutePlanJob::class]);
+    $plan = chatOpenPlan($f);
+    $f->chat()->approvePlan($f->user, $f->server, ConversationRef::of($f->state()), $plan->id, $plan->hash);
+
+    $f->chat()->stop($f->user, $f->server);
+    $f->chat()->stop($f->user, $f->server);
+
+    $state = $f->state();
+    expect($state->runStatus)->toBe(RunStatus::Idle)
+        ->and($state->plans[$plan->id]->status)->toBe(PlanStatus::Cancelled);
 });

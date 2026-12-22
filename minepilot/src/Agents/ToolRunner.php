@@ -22,6 +22,7 @@ use MinePilot\Plans\ConversationRef;
 use MinePilot\Plans\PlanService;
 use MinePilot\Security\SecretRedactor;
 use MinePilot\Support\Clock;
+use MinePilot\Tools\Flow\SpawnSubagentsTool;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
 use Throwable;
@@ -63,7 +64,11 @@ final class ToolRunner
 
                 return StepOutcome::Stopped;
             }
-            $outcome = $this->runOne($ref, $user, $server, $role, $state, $call);
+            $outcome = $this->runOne($ref, $user, $server, $role, $state, $call, array_slice($calls, $index + 1));
+            if ($outcome === StepOutcome::Continue) {
+                // Subagents were started: the other calls are already answered, nothing else may run (R-4 B2).
+                return $this->afterAll($ref);
+            }
             if ($outcome === StepOutcome::Stopped) {
                 // Stop landed while this tool ran (S3): nothing may pause the run or wait for the user.
                 $this->reply($ref, array_slice($calls, $index + 1), __('minepilot::chat.tools.skipped_stopped'));
@@ -81,8 +86,12 @@ final class ToolRunner
         return $this->afterAll($ref);
     }
 
-    /** @return ?StepOutcome Waiting when the tool paused the turn for the user, Stopped when Stop came meanwhile, else null */
-    private function runOne(RunRef $ref, User $user, Server $server, AgentRole $role, ConversationState $state, ToolCall $call): ?StepOutcome
+    /**
+     * @param  list<ToolCall>  $rest the calls of the same answer that come after this one
+     * @return ?StepOutcome Waiting when the tool paused the turn for the user, Stopped when Stop came meanwhile,
+     *                      Continue when the tool started subagents and the rest was skipped, else null
+     */
+    private function runOne(RunRef $ref, User $user, Server $server, AgentRole $role, ConversationState $state, ToolCall $call, array $rest): ?StepOutcome
     {
         $context = new ToolContext($user, $server, $state, $ref->agentId, $role);
         $before = count($state->activity);
@@ -92,8 +101,16 @@ final class ToolRunner
         $pending = $this->pendingFor($ref, $result, $call);
         $message = $this->message($ref, $call->id, $pending === null ? $result->forAi : __('minepilot::chat.tools.skipped_stopped'));
 
+        // A question for the user must never coexist with running subagents: their reports would have no place
+        // to go and the run would wait for ever (R-4 B2).
+        $spawned = $ref->isMain() && $call->name === SpawnSubagentsTool::NAME && $result->afterSave !== null;
+        $skipped = $spawned ? array_map(
+            fn (ToolCall $next): StoredMessage => $this->message($ref, $next->id, __('minepilot::chat.tools.skipped_waiting')),
+            $rest,
+        ) : [];
+
         $stopped = false;
-        $saved = $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $events, $message, $pending, $result, &$stopped): void {
+        $saved = $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $events, $message, $pending, $result, $skipped, &$stopped): void {
             foreach ($events as $event) {
                 $saved->activity[] = $event;
             }
@@ -105,6 +122,10 @@ final class ToolRunner
                 return;
             }
             $this->appendOnce($saved, $ref, $pending === null ? $message : null);
+            // Stored together with the placeholder: a fast worker can never deliver in between.
+            foreach ($skipped as $reply) {
+                $this->appendOnce($saved, $ref, $reply);
+            }
             if ($pending !== null) {
                 $saved->pending = $pending;
                 $saved->runStatus = RunStatus::WaitingForUser;
@@ -123,7 +144,7 @@ final class ToolRunner
             return StepOutcome::Waiting;
         }
 
-        return null;
+        return $spawned ? StepOutcome::Continue : null;
     }
 
     /** Runs the work a tool wanted done after its result was stored (for example queueing subagents). */

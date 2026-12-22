@@ -16,9 +16,9 @@ final class AssistantAssets
     private const UPLOAD_PATH = 'minepilot/servers/%d/attachments';
 
     /** The plugin's own CSS; inlined because plugins have no asset build step. */
-    public function styles(): string
+    public function styleTag(): string
     {
-        return (string) file_get_contents(dirname(__DIR__, 4).self::STYLESHEET);
+        return '<style data-minepilot>'.file_get_contents(dirname(__DIR__, 4).self::STYLESHEET).'</style>';
     }
 
     public function uploadUrl(int $serverId): string

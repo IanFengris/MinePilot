@@ -39,6 +39,7 @@ return [
         'failed' => ':count failed',
     ],
     'changes' => [
+        'meta' => ':step · :time',
         'no_permission' => 'You need permission to read this file to see its diff.',
     ],
     'usage' => [

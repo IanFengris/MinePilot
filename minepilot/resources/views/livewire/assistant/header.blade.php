@@ -37,6 +37,7 @@
             {{ $dashboardOpen ? __('minepilot::assistant.buttons.dashboard_hide') : __('minepilot::assistant.buttons.dashboard_show') }}
         </x-filament::button>
         <x-filament::button size="sm" color="gray" wire:click="compactNow" :disabled="! $page->canSend()">
+            <x-filament::loading-indicator class="mp-icon" wire:loading wire:target="compactNow" />
             {{ __('minepilot::assistant.buttons.compact') }}
         </x-filament::button>
         <x-filament::button size="sm" color="gray" wire:click="showSummary">

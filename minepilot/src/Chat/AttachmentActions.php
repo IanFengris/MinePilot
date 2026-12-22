@@ -15,8 +15,8 @@ use MinePilot\Attachments\Dto\Attachment;
 use MinePilot\Conversation\ConversationStore;
 
 /**
- * The two attachment actions of the chat that need the conversation: "pick from server files" and "Preview
- * shared data". The work itself (type checks, redaction, what is sent) is done by AttachmentService (MC-23);
+ * The attachment actions of the chat : "pick from server files", "Preview shared data"
+ * and removing one from the composer. The work itself (type checks, redaction, what is sent) is done by AttachmentService (MC-23);
  * this class only supplies the model, so the preview says correctly whether images are sent.
  */
 final class AttachmentActions
@@ -34,12 +34,21 @@ final class AttachmentActions
         return $this->attachments->attachServerFile($user, $server, $path);
     }
 
-    /** @return list<array{name: string, kind: string, text?: string, note?: string}> */
-    public function preview(User $user, Server $server): array
+    public function remove(User $user, Server $server, string $attachmentId): void
+    {
+        $this->attachments->remove($user, $server, $attachmentId);
+    }
+
+    /**
+     * @param  list<string>  $pendingIds  attached but not sent yet
+     * @return list<array{name: string, kind: string, text?: string, note?: string}>
+     */
+    public function preview(User $user, Server $server, array $pendingIds = []): array
     {
         $state = $this->store->getOrCreate($user->id, $server->id);
         $connection = $this->providers->connectionFor($user);
+        $model = $connection === null ? null : $this->models->resolve($state, $connection);
 
-        return $this->attachments->previewShared($state, $connection === null ? null : $this->models->resolve($state, $connection));
+        return $this->attachments->previewShared($state, $model, $pendingIds);
     }
 }

@@ -22,7 +22,7 @@ final class AssistantBanners
     }
 
     /** @return list<Banner> */
-    public function forServer(Server $server, bool $hasConnection): array
+    public function forServer(Server $server, bool $hasConnection, bool $isAdmin): array
     {
         $banners = [];
         if (! $hasConnection) {
@@ -42,7 +42,8 @@ final class AssistantBanners
             ]));
         }
 
-        $queueWarning = $this->queue->warning();
+        // A technical hint only an administrator can act on.
+        $queueWarning = $isAdmin ? $this->queue->warning() : null;
         if ($queueWarning !== null) {
             $banners[] = new Banner(Banner::LEVEL_DANGER, $queueWarning);
         }

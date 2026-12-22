@@ -44,7 +44,7 @@ final class AssistantViewBuilder
 
         return new AssistantView(
             state: $state,
-            banners: $this->banners->forServer($server, $connection !== null),
+            banners: $this->banners->forServer($server, $connection !== null, (bool) $user->isRootAdmin()),
             hasConnection: $connection !== null,
             messages: $this->presenter->visible($state),
             models: $connection === null ? [] : $this->modelOptions($connection),

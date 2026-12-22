@@ -7,12 +7,13 @@
 
     @if ($page->state !== null)
         @include('minepilot::livewire.assistant.header')
+        @include('minepilot::livewire.assistant.exclusions')
 
         @if ($dashboardOpen)
-            @include('minepilot::components.activity-dashboard', ['state' => $page->state, 'changes' => $changes])
+            @include('minepilot::components.activity-dashboard', ['changes' => $changes])
         @endif
 
-        <div class="mp-messages" role="log" aria-label="{{ __('minepilot::assistant.messages.list_label') }}" data-mp-count="{{ count($page->messages) }}">
+        <div class="mp-messages" role="log" aria-label="{{ __('minepilot::assistant.messages.list_label') }}" data-mp-count="{{ count($page->messages) }}:{{ $page->pending()?->id }}">
             @forelse ($page->messages as $message)
                 <div wire:key="message-{{ $message->id }}">
                     @include('minepilot::components.message', ['message' => $message])

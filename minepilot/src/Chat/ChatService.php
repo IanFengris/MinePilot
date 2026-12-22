@@ -32,6 +32,8 @@ final class ChatService
         private readonly PlanApprovals $approvals,
         private readonly ConversationControls $controls,
         private readonly AttachmentActions $attachments,
+        private readonly ManualCompaction $compaction,
+        private readonly ExclusionActions $exclusions,
     ) {
     }
 
@@ -105,10 +107,38 @@ final class ChatService
         return $this->controls->newConversation($user, $server);
     }
 
-    public function compactNow(User $user, Server $server): void
+    /** Runs in this request, so the caller can say what happened. */
+    public function compactNow(User $user, Server $server): CompactionOutcome
     {
         $this->access->assertCanUse($user, $server);
-        $this->controls->compactNow($user, $server);
+
+        return $this->compaction->run($user, $server);
+    }
+
+    /** A path or glob the AI must not touch. The stored list is ConversationState::$exclusions. */
+    public function addExclusion(User $user, Server $server, ConversationRef $ref, string $exclusion): void
+    {
+        $this->access->assertCanUse($user, $server);
+        $this->exclusions->add($user, $server, $ref, $exclusion);
+    }
+
+    public function removeExclusion(User $user, Server $server, ConversationRef $ref, string $exclusion): void
+    {
+        $this->access->assertCanUse($user, $server);
+        $this->exclusions->remove($user, $server, $ref, $exclusion);
+    }
+
+    public function clearExclusions(User $user, Server $server, ConversationRef $ref): void
+    {
+        $this->access->assertCanUse($user, $server);
+        $this->exclusions->clear($user, $server, $ref);
+    }
+
+    /** Takes back an attachment that was not sent: file, quota and the read grant of a server-file pick. */
+    public function removeAttachment(User $user, Server $server, string $attachmentId): void
+    {
+        $this->access->assertCanUse($user, $server);
+        $this->attachments->remove($user, $server, $attachmentId);
     }
 
     /** "Pick from server files": needs file_read; the pick counts as a read grant for that file. */
@@ -122,12 +152,13 @@ final class ChatService
     /**
      * "Preview shared data": what the attachments of the next request contain, as it will be sent.
      *
+     * @param  list<string>  $attachmentIds  attached but not sent yet
      * @return list<array{name: string, kind: string, text?: string, note?: string}>
      */
-    public function previewSharedData(User $user, Server $server): array
+    public function previewSharedData(User $user, Server $server, array $attachmentIds = []): array
     {
         $this->access->assertCanUse($user, $server);
 
-        return $this->attachments->preview($user, $server);
+        return $this->attachments->preview($user, $server, $attachmentIds);
     }
 }

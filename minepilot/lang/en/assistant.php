@@ -58,7 +58,7 @@ return [
         'confirm_whole_server' => 'Allow the assistant to read the whole server folder?',
     ],
     'plan' => [
-        'title' => 'Proposed plan',
+        'heading' => 'Proposed plan: :title',
         'steps' => 'Steps',
         'risk' => 'Highest risk',
         'reviewer_notes' => 'Reviewer notes',
@@ -95,13 +95,26 @@ return [
         'empty' => 'No attachments are part of the conversation.',
         'kind' => 'Type: :kind',
     ],
+    'exclusions' => [
+        'title' => 'Excluded paths',
+        'help' => 'The assistant must not read or change these files and folders. Patterns such as *.yml work too.',
+        'empty' => 'Nothing is excluded.',
+        'label' => 'Path or pattern to exclude',
+        'add' => 'Exclude',
+        'remove' => 'Remove',
+        'clear' => 'Clear all',
+        'clear_confirm' => 'Remove every exclusion? The assistant may then read and propose changes to these paths again.',
+    ],
     'banners' => [
         'no_connection' => 'No AI account is connected. Connect one before you chat.',
         'open_connections' => 'Open AI Connections',
         'wings_old' => 'This node runs Wings :version. Wings :recommended or newer is recommended.',
     ],
     'notifications' => [
-        'compact_started' => 'Compacting the conversation. The meter updates when it is done.',
+        'compacted' => 'The older messages were summarised.',
+        'nothing_to_do' => 'There is nothing to compact yet.',
+        'failed' => 'The conversation could not be compacted. Nothing was changed. Try again.',
+        'attach_limit' => 'You can attach at most :limit files to one message. The others were not attached.',
         'uploads_failed' => 'Some files were not attached',
     ],
 ];

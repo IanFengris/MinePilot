@@ -17,6 +17,7 @@ class AssistantContext
 {
     private const HTTP_FORBIDDEN = 403;
     private const HTTP_NOT_FOUND = 404;
+    private const HTTP_CONFLICT = 409;
 
     public function user(): User
     {
@@ -30,6 +31,8 @@ class AssistantContext
     {
         $server = $this->user()->accessibleServers()->whereKey($serverId)->first();
         abort_unless($server instanceof Server, self::HTTP_NOT_FOUND);
+        // An open tab must not keep working on a suspended, installing, restoring or transferring server.
+        abort_if($server->isInConflictState(), self::HTTP_CONFLICT);
 
         return $server;
     }

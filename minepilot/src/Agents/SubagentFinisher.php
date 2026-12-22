@@ -49,11 +49,14 @@ final class SubagentFinisher
 
                     return;
                 }
-                if ($state->runStatus !== RunStatus::Running) {
+                // Safety net (R-4 B2): a waiting or executing run still gets the reports, but is not resumed here;
+                // the user's answer or the end of the execution does that.
+                $resumable = $state->runStatus === RunStatus::Running;
+                if (! $resumable && $state->runStatus !== RunStatus::WaitingForUser && $state->runStatus !== RunStatus::Executing) {
                     throw new StaleRun();
                 }
                 $text = $this->reports->format($token, $this->reports->collect($state, $token, $agentIds));
-                $deliver = $this->deliver($state, $token, $text);
+                $deliver = $this->deliver($state, $token, $text) && $resumable;
             });
         } catch (StaleRun) {
             return;

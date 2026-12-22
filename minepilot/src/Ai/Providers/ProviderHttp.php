@@ -54,11 +54,15 @@ final class ProviderHttp
         return $this->checked($response, $oauth);
     }
 
-    /** @throws ProviderError */
+    /**
+     * Used for model lists and connection tests only, which may run while a page renders: short timeout.
+     *
+     * @throws ProviderError
+     */
     public function get(PendingRequest $request, string $url, bool $oauth = false): Response
     {
         try {
-            $response = $request->get($url);
+            $response = $request->timeout((int) config('minepilot.model_list_timeout_seconds'))->get($url);
         } catch (ConnectionException) {
             throw $this->errors->unavailable('connection');
         }

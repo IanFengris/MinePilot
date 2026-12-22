@@ -12,7 +12,10 @@ use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use MinePilot\Activity\ActivityDashboard;
+use MinePilot\Activity\DurationFormatter;
 use MinePilot\Chat\ChatService;
+use MinePilot\Chat\CompactionOutcome;
 use MinePilot\Enums\ChatMode;
 use MinePilot\Filament\Server\Support\AssistantAssets;
 use MinePilot\Filament\Server\Support\AssistantContext;
@@ -22,6 +25,7 @@ use MinePilot\Filament\Server\Support\ServerFileBrowser;
 use MinePilot\Livewire\Concerns\AnswersCards;
 use MinePilot\Livewire\Concerns\GuardsActions;
 use MinePilot\Livewire\Concerns\ManagesComposer;
+use MinePilot\Livewire\Concerns\ManagesExclusions;
 use MinePilot\Livewire\Concerns\ManagesPanels;
 
 /**
@@ -34,6 +38,7 @@ final class AssistantChat extends Component
     use AnswersCards;
     use GuardsActions;
     use ManagesComposer;
+    use ManagesExclusions;
     use ManagesPanels;
 
     #[Locked]
@@ -72,6 +77,10 @@ final class AssistantChat extends Component
 
     private AssistantAssets $assets;
 
+    private ActivityDashboard $dashboard;
+
+    private DurationFormatter $durations;
+
     public function boot(
         ChatService $chat,
         AssistantContext $context,
@@ -79,6 +88,8 @@ final class AssistantChat extends Component
         ServerFileBrowser $files,
         ConversationChanges $changes,
         AssistantAssets $assets,
+        ActivityDashboard $dashboard,
+        DurationFormatter $durations,
     ): void {
         $this->chat = $chat;
         $this->context = $context;
@@ -86,6 +97,8 @@ final class AssistantChat extends Component
         $this->files = $files;
         $this->changes = $changes;
         $this->assets = $assets;
+        $this->dashboard = $dashboard;
+        $this->durations = $durations;
     }
 
     public function mount(int $serverId): void
@@ -123,8 +136,18 @@ final class AssistantChat extends Component
 
     public function compactNow(): void
     {
-        if ($this->guard(fn (User $u, Server $s) => $this->chat->compactNow($u, $s))) {
-            Notification::make()->info()->title(__('minepilot::assistant.notifications.compact_started'))->send();
+        $outcome = null;
+        $this->guard(function (User $user, Server $server) use (&$outcome): void {
+            $outcome = $this->chat->compactNow($user, $server);
+        });
+        if ($outcome instanceof CompactionOutcome) {
+            $notification = Notification::make()->title(__('minepilot::assistant.notifications.'.$outcome->value));
+            match ($outcome) {
+                CompactionOutcome::Compacted => $notification->success(),
+                CompactionOutcome::NothingToDo => $notification->info(),
+                CompactionOutcome::Failed => $notification->danger(),
+            };
+            $notification->send();
         }
     }
 
@@ -133,15 +156,19 @@ final class AssistantChat extends Component
         $user = $this->context->user();
         $server = $this->context->server($this->serverId);
         $page = $this->views->build($user, $server);
+        $showDashboard = $this->dashboardOpen && $page->state !== null;
 
         return view('minepilot::livewire.assistant-chat', [
             'page' => $page,
-            'changes' => $this->dashboardOpen && $page->state !== null ? $this->changes->for($page->state, $user, $server) : [],
+            'dashboard' => $showDashboard ? $this->dashboard->build($page->state) : null,
+            'durations' => $this->durations,
+            'timezone' => (string) ($user->timezone ?: config('app.timezone')),
+            'changes' => $showDashboard ? $this->changes->for($page->state, $user, $server) : [],
             'previewItems' => $this->previewItems(),
             'pickerEntries' => $this->pickerEntries(),
             'pickerParent' => $this->files->parent($this->pickerPath),
             'uploadUrl' => $this->assets->uploadUrl($this->serverId),
-            'pollMs' => (int) config('minepilot.poll_interval_ms'),
+            'pollMs' => (int) config($showDashboard ? 'minepilot.poll_interval_dashboard_ms' : 'minepilot.poll_interval_ms'),
         ]);
     }
 }

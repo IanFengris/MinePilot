@@ -11,6 +11,7 @@ use App\Models\User;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\FileChangedSinceProposal;
 use MinePilot\Exceptions\RedactedContentWrite;
+use MinePilot\Exceptions\ServerInConflict;
 use MinePilot\Plans\Contracts\StepHandler;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Plans\StepAccessChecker;
@@ -32,6 +33,10 @@ final class StepPreflight
     /** @throws \MinePilot\Exceptions\MinePilotException */
     public function check(User $user, Server $server, PlanStep $step, StepHandler $handler): void
     {
+        if ($server->isInConflictState()) {
+            throw new ServerInConflict();
+        }
+
         // SECURITY: the same checker as propose and approve (AI keys, native keys incl. file.archive, power
         // action, PathGuard for every path), so a permission revoked after approval blocks the step.
         $this->access->assert($user, $server, $step, $handler);

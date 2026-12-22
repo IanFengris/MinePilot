@@ -8,6 +8,7 @@ namespace MinePilot\Ai;
 
 use Illuminate\Support\Facades\Cache;
 use MinePilot\Ai\Dto\ModelInfo;
+use MinePilot\Connections\OAuth\OAuthCredentials;
 use MinePilot\Enums\ModelTier;
 use MinePilot\Exceptions\ProviderError;
 use MinePilot\Models\AiConnection;
@@ -16,7 +17,8 @@ use MinePilot\Support\CacheKeys;
 /**
  * The models a connection can use: the provider's live list (adapters already add tier, context and
  * capabilities from the bundled data), cached (minepilot.model_cache_ttl_seconds) per user and provider.
- * A failing provider never breaks the page: the bundled list is used and not cached.
+ * A failing provider never breaks the page: the bundled list is used and cached only briefly, so a render
+ * loop does not call the provider again and again.
  */
 final class ModelCatalog
 {
@@ -32,13 +34,23 @@ final class ModelCatalog
             return array_map($this->fromArray(...), $cached);
         }
 
+        $bundled = $this->static->forProvider($connection->provider);
+        // A dead sign-in cannot list anything; asking would only repeat the refusal.
+        if (OAuthCredentials::flagged((array) $connection->credentials)) {
+            return $bundled;
+        }
+
         try {
             $models = $this->providers->for($connection)->listModels();
         } catch (ProviderError) {
-            return $this->static->forProvider($connection->provider);
+            $models = [];
         }
 
-        Cache::put($this->key($connection), array_map($this->toArray(...), $models), (int) config('minepilot.model_cache_ttl_seconds'));
+        // Most adapters answer a failure with the bundled list, so that list is never trusted for long.
+        $fallback = $models === [] || $models == $bundled;
+        $models = $models === [] ? $bundled : $models;
+        $ttl = (int) config($fallback ? 'minepilot.model_failure_cache_ttl_seconds' : 'minepilot.model_cache_ttl_seconds');
+        Cache::put($this->key($connection), array_map($this->toArray(...), $models), $ttl);
 
         return $models;
     }

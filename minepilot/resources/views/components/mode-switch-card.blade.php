@@ -8,10 +8,10 @@
             <p><span class="mp-muted">{{ __('minepilot::assistant.mode_switch.reason') }}</span> {{ $reason }}</p>
         @endif
         <div class="mp-row">
-            <x-filament::button wire:click="answerModeSwitch(@js($pending->id), true, @js($ref->conversationId), @js($ref->runId))">
+            <x-filament::button wire:click="answerModeSwitch({{ \Illuminate\Support\Js::from($pending->id) }}, true, {{ \Illuminate\Support\Js::from($ref->conversationId) }}, {{ \Illuminate\Support\Js::from($ref->runId) }})">
                 {{ __('minepilot::assistant.mode_switch.accept') }}
             </x-filament::button>
-            <x-filament::button color="gray" wire:click="answerModeSwitch(@js($pending->id), false, @js($ref->conversationId), @js($ref->runId))">
+            <x-filament::button color="gray" wire:click="answerModeSwitch({{ \Illuminate\Support\Js::from($pending->id) }}, false, {{ \Illuminate\Support\Js::from($ref->conversationId) }}, {{ \Illuminate\Support\Js::from($ref->runId) }})">
                 {{ __('minepilot::assistant.mode_switch.stay') }}
             </x-filament::button>
         </div>

@@ -56,7 +56,7 @@
         upload(event.clipboardData.files);
     });
 
-    Livewire.hook('morph.updating', ({ el, toEl, component }) => {
+    const offUpdating = Livewire.hook('morph.updating', ({ el, toEl, component }) => {
         if (component.id === $wire.$id && el.tagName === 'DETAILS' && el.open) toEl.setAttribute('open', '');
     });
 
@@ -67,9 +67,11 @@
         seen = list.dataset.mpCount;
         list.scrollTop = list.scrollHeight;
     };
-    Livewire.hook('morphed', ({ component }) => {
+    const offMorphed = Livewire.hook('morphed', ({ component }) => {
         if (component.id === $wire.$id) follow();
     });
+    // Panels run in SPA mode: without this the hooks would pile up with every visit of the page.
+    document.addEventListener('livewire:navigating', () => { offUpdating?.(); offMorphed?.(); }, { once: true });
     follow();
 </script>
 @endscript

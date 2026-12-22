@@ -8,12 +8,14 @@ namespace MinePilot\Attachments;
 
 use App\Models\Server;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use MinePilot\Access\AccessGuard;
 use MinePilot\Access\PathGuard;
 use MinePilot\Ai\Dto\ModelInfo;
 use MinePilot\Attachments\Dto\Attachment;
 use MinePilot\Attachments\Dto\AttachmentContent;
+use MinePilot\Attachments\Dto\StoredAttachment;
 use MinePilot\Attachments\Exceptions\InvalidAttachment;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
@@ -92,8 +94,11 @@ final class AttachmentService
         $this->validator->assertSize(strlen($contents));
         $this->validator->assertQuota($this->store->bytesForUser($user->id), strlen($contents));
 
-        $attachment = $this->store->put($user->id, $server->id, AttachmentKind::Text, $name, self::TEXT_MIME, $contents, $path);
-        $this->grantRead($user, $server, $path);
+        $grantedAt = $this->pickGrantTime($user, $server, $path);
+        $attachment = $this->store->put($user->id, $server->id, AttachmentKind::Text, $name, self::TEXT_MIME, $contents, $path, $grantedAt);
+        if ($grantedAt !== null) {
+            $this->grantRead($user, $server, $path, CarbonImmutable::parse($grantedAt));
+        }
 
         return $attachment;
     }
@@ -121,30 +126,43 @@ final class AttachmentService
     }
 
     /**
-     * Exactly what the next request will contain from attachments: those of the messages not yet summarized.
-     * Attachments that no longer exist are left out.
+     * Exactly what the next request will contain from attachments: those of the messages not yet summarized,
+     * then those waiting in the composer. Attachments that no longer exist are left out.
      *
+     * @param  list<string>  $pendingIds  attached but not sent yet
      * @return list<array{name: string, kind: string, text?: string, note?: string}>
      */
-    public function previewShared(ConversationState $state, ?ModelInfo $model = null): array
+    public function previewShared(ConversationState $state, ?ModelInfo $model = null, array $pendingIds = []): array
     {
-        $preview = [];
+        $ids = [];
         foreach (array_slice($state->messages, $state->summarizedUntil) as $message) {
-            foreach ($message->attachmentIds as $id) {
-                $stored = $this->store->find($state->userId, $state->serverId, $id);
-                if ($stored !== null) {
-                    $preview[] = $this->builder->preview($stored, $model);
-                }
+            array_push($ids, ...$message->attachmentIds);
+        }
+
+        $preview = [];
+        foreach (array_unique([...$ids, ...$pendingIds]) as $id) {
+            $stored = $this->store->find($state->userId, $state->serverId, $id);
+            if ($stored !== null) {
+                $preview[] = $this->builder->preview($stored, $model);
             }
         }
 
         return $preview;
     }
 
-    /** Drops one not-yet-wanted attachment (e.g. a secret file picked by mistake). Own directory only. */
+    /**
+     * Drops an attachment that was not sent (e.g. a secret file picked by mistake), together with the read grant
+     * its pick added. Own directory only; attachments of sent messages stay.
+     */
     public function remove(User $user, Server $server, string $attachmentId): void
     {
+        $stored = $this->store->find($user->id, $server->id, $attachmentId);
+        if ($stored === null || $this->isSent($user, $server, $attachmentId)) {
+            return;
+        }
+
         $this->store->delete($user->id, $server->id, $attachmentId);
+        $this->revokePickGrant($user, $server, $stored);
     }
 
     /** Called when the conversation is deleted (new conversation). Frees the count and byte quota of that server. */
@@ -159,13 +177,57 @@ final class AttachmentService
         $this->store->deleteAllForUser($userId);
     }
 
-    private function grantRead(User $user, Server $server, string $path): void
+    /** The time under which this pick grants read access; null when the user had granted the path already. */
+    private function pickGrantTime(User $user, Server $server, string $path): ?string
     {
-        $this->conversations->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($path): void {
+        foreach ($this->store->all($user->id, $server->id) as $other) {
+            if ($other->sourcePath === $path && $other->grantedAt !== null) {
+                return $other->grantedAt; // picked twice: the grant belongs to both picks
+            }
+        }
+        $state = $this->conversations->get($user->id, $server->id);
+
+        return $state === null || $state->hasReadGrant($path) ? null : $this->clock->now()->toIso8601String();
+    }
+
+    private function grantRead(User $user, Server $server, string $path, CarbonImmutable $at): void
+    {
+        $this->conversations->updateIfExists($user->id, $server->id, static function (ConversationState $state) use ($path, $at): void {
             if (! $state->hasReadGrant($path)) {
-                $state->readGrants[] = new ReadGrant([$path], $this->clock->now());
+                $state->readGrants[] = new ReadGrant([$path], $at);
             }
         });
+    }
+
+    private function revokePickGrant(User $user, Server $server, StoredAttachment $removed): void
+    {
+        if ($removed->grantedAt === null) {
+            return;
+        }
+        foreach ($this->store->all($user->id, $server->id) as $other) {
+            if ($other->sourcePath === $removed->sourcePath) {
+                return;
+            }
+        }
+
+        $this->conversations->updateIfExists($user->id, $server->id, static function (ConversationState $state) use ($removed): void {
+            $state->readGrants = array_values(array_filter(
+                $state->readGrants,
+                static fn (ReadGrant $grant): bool => $grant->paths !== [$removed->sourcePath]
+                    || $grant->grantedAt->toIso8601String() !== $removed->grantedAt,
+            ));
+        });
+    }
+
+    private function isSent(User $user, Server $server, string $attachmentId): bool
+    {
+        foreach ($this->conversations->get($user->id, $server->id)?->messages ?? [] as $message) {
+            if (in_array($attachmentId, $message->attachmentIds, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function cleanName(string $clientName): string

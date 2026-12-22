@@ -8,7 +8,7 @@ namespace MinePilot\Activity;
 
 use MinePilot\Conversation\ConversationState;
 
-/** Builds all state-based dashboard sections in one call. The Blade component resolves it with @inject. */
+/** Builds all state-based dashboard sections in one call. */
 final class ActivityDashboard
 {
     public function __construct(

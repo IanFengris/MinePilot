@@ -1,0 +1,63 @@
+# Security
+
+The rules MinePilot is built to follow (plan section 9), where they are enforced, and what is not covered.
+
+**The tests named here have never been run.** Treat every rule as intended behaviour until the test suite and
+the manual checklist in [testing.md](testing.md) have passed.
+
+## Rules
+
+| # | Rule | Enforced in | Tests |
+|---|---|---|---|
+| 1 | Only the executor, backup and rollback code calls Wings write methods | `ServerGateway` and its callers | `tests/Unit/Architecture/GatewayWriteMethodsTest.php` (source scan) |
+| 2 | Access is checked when a plan is proposed, approved and executed | `AccessGuard`, `StepAccessChecker` | `tests/Feature/Plans`, `tests/Feature/Executor` |
+| 3 | The server comes from the Filament tenant or is checked against the user's access; an id from a request is never trusted | pages, `StatusController`, `AttachmentController` | `tests/Feature/Status`, `tests/Feature/Attachments` |
+| 4 | AI credentials never appear in page state, logs, activity events or prompts | `AiConnection`, connections page | `tests/Feature/Connections` |
+| 5 | Paths with `..`, NUL bytes, backslashes, outside the container root or on the deny list are blocked | `PathGuard` | `tests/Unit/Access/PathGuardTest.php` |
+| 6 | A write that contains `«redacted:` is refused | propose and execute steps | `tests/Feature/Executor` |
+| 7 | Tool and web output cannot approve, switch mode or grant access | only `ChatService`, called by user actions | `tests/Feature/Chat` |
+| 8 | An approval works once and is bound to the plan hash, user, server and conversation | `ApprovalService`, `PlanHasher` | `tests/Feature/Plans/PlanApprovalTest.php` |
+| 9 | Logout deletes the user's conversations and attachments | `PurgeConversationsOnLogout` | `tests/Feature/Chat/LogoutPurgeTest.php` |
+| 10 | Web fetches block private, loopback, link-local and metadata addresses, after DNS resolution and on every redirect (max 3); only http/https on ports 80/443 | `SafeHttp` | `tests/Unit/Web` |
+| 11 | Subagents get read-only tools | `ToolRegistry`, `isAvailable()` | `tests/Feature/Agents`, `tests/Unit/Agents` |
+| 12 | An AI connection belongs to one user | `ConnectionService` | `tests/Feature/Connections` |
+| 12a | OAuth checks `state`, `nonce` and PKCE; tokens are encrypted at rest and never logged or sent to the browser; refresh runs under a lock | `src/Connections/OAuth` | `tests/Unit/Connections` |
+| 13 | Non-Minecraft servers and disabled egg mappings get no AI page and no service access | `AccessGuard` | `tests/Feature/Access` |
+
+## Secret redaction
+
+Before text goes to the AI, values of keys that look secret (`password`, `secret`, `token`, `api_key`,
+`rcon.password`, forwarding and management secrets) are replaced in `.properties`, `.conf`, `.cfg`, `.yml`,
+`.yaml`, `.toml` and `.json` files. `sk-…` keys, `ghp_…` tokens and JWTs are replaced anywhere, and Velocity's
+`forwarding.secret` is hidden completely.
+
+## Where data goes
+
+- **The user's AI provider** receives prompts, messages, approved file contents, console output and
+  attachments.
+- **Search and download services** receive search queries and requests (SearXNG, content sources, web pages the
+  AI opens).
+- **The panel** keeps encrypted AI credentials, change records, file snapshots and temporary attachments on its
+  local disk, and conversations in its cache. Conversations and snapshots are not encrypted by MinePilot.
+
+## Known limits
+
+- Redaction is pattern based. It can miss secrets with unusual names or formats, and secrets in binary files.
+- The diff on a plan card shows the **unredacted** file to the approving user.
+- The AI can be misled by text in files, logs or web pages (prompt injection). The protection is that you read
+  and approve every change. Read diffs and console commands before you approve.
+- A console command can do anything the Minecraft console can do, including actions of installed plugins.
+  Rollback does not undo commands or power actions.
+- Downloaded plugins and mods are third-party code that runs on your server. Checksums are compared when the
+  source provides one, but files above `max_file_read_bytes` cannot be hashed and are reported as unverified.
+- Wings downloads install files itself. MinePilot checks the URL first, but does not control what Wings does
+  with later redirects.
+- The admin-configured SearXNG URL may point into your network and is not restricted by `SafeHttp`.
+- "Allow private Ollama addresses" lets users make the panel send requests to internal hosts. Enable it only if
+  you trust all users.
+- Only the normal logout event purges conversations. Logging out other devices or deleting a user does not;
+  the conversation expiry and the attachment prune job clean up later.
+- Free-text exclusions that are not paths are shown to the AI but not enforced.
+- There are no usage or cost limits.
+
+Imported ChatGPT credentials: see [SECURITY.md](../SECURITY.md). To report a vulnerability, see the same file.

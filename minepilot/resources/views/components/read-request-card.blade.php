@@ -21,10 +21,10 @@
         @endif
         <div class="mp-row">
             <x-filament::button
-                wire:click="answerRead(@js($pending->id), true, @js($ref->conversationId), @js($ref->runId))"
+                wire:click="answerRead({{ \Illuminate\Support\Js::from($pending->id) }}, true, {{ \Illuminate\Support\Js::from($ref->conversationId) }}, {{ \Illuminate\Support\Js::from($ref->runId) }})"
                 :wire:confirm="$wholeServer ? __('minepilot::assistant.read.confirm_whole_server') : null"
             >{{ __('minepilot::chat.buttons.allow') }}</x-filament::button>
-            <x-filament::button color="gray" wire:click="answerRead(@js($pending->id), false, @js($ref->conversationId), @js($ref->runId))">
+            <x-filament::button color="gray" wire:click="answerRead({{ \Illuminate\Support\Js::from($pending->id) }}, false, {{ \Illuminate\Support\Js::from($ref->conversationId) }}, {{ \Illuminate\Support\Js::from($ref->runId) }})">
                 {{ __('minepilot::chat.buttons.deny') }}
             </x-filament::button>
         </div>

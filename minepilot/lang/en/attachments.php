@@ -19,6 +19,11 @@ return [
         'unreadable' => 'The file could not be read.',
         'entry_not_text' => 'Only text entries of a zip can be read.',
     ],
+    'kinds' => [
+        'text' => 'Text',
+        'image' => 'Image',
+        'zip' => 'Zip archive',
+    ],
     'notes' => [
         'truncated' => '[truncated after :limit bytes]',
         'image_skipped' => 'This model cannot see images, so the image is not sent.',

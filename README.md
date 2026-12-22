@@ -10,9 +10,9 @@ that one server, and after you approve a plan, change it.
 ![License GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)
 
 > [!WARNING]
-> **MinePilot has not been run yet.** No PHP runtime was available while it was written. The tests, Pint and
-> PHPStan have not been executed, it has never been installed in a panel, and no AI provider has been called
-> for real. Expect errors. Use it only on a test panel.
+> **MinePilot has not been used on a real panel yet.** The automated tests pass against Pelican Panel 1.0.0, but
+> PHPStan and Pint still report issues, it has never been installed in a live panel, and no AI provider has been
+> called for real. Expect errors. Use it only on a test panel.
 
 ## Contents
 

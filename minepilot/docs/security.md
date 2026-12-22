@@ -2,8 +2,9 @@
 
 The rules MinePilot is built to follow (plan section 9), where they are enforced, and what is not covered.
 
-**The tests named here have never been run.** Treat every rule as intended behaviour until the test suite and
-the manual checklist in [testing.md](testing.md) have passed.
+The tests named here passed on 2026-12-22 against Pelican Panel 1.0.0 with a fake Wings and fake AI providers.
+**Nothing has been tried on a live panel yet.** Treat every rule as intended behaviour until the manual checklist
+in [testing.md](testing.md) has passed too.
 
 ## Rules
 
@@ -28,7 +29,7 @@ the manual checklist in [testing.md](testing.md) have passed.
 
 Before text goes to the AI, values of keys that look secret (`password`, `secret`, `token`, `api_key`,
 `rcon.password`, forwarding and management secrets) are replaced in `.properties`, `.conf`, `.cfg`, `.yml`,
-`.yaml`, `.toml` and `.json` files. `sk-…` keys, `ghp_…` tokens and JWTs are replaced anywhere, and Velocity's
+`.yaml`, `.toml`, `.json`, `.env` and `.ini` files and their backup copies (such as `.bak` or `.old`). `sk-…` keys, `ghp_…` tokens and JWTs are replaced anywhere, and Velocity's
 `forwarding.secret` is hidden completely.
 
 ## Where data goes
@@ -44,12 +45,14 @@ Before text goes to the AI, values of keys that look secret (`password`, `secret
 
 - Redaction is pattern based. It can miss secrets with unusual names or formats, and secrets in binary files.
 - The diff on a plan card shows the **unredacted** file to the approving user.
-- The AI can be misled by text in files, logs or web pages (prompt injection). The protection is that you read
-  and approve every change. Read diffs and console commands before you approve.
+- The AI can be misled by text in files, logs or web pages (prompt injection). It can only open addresses that you
+  pasted into the chat or that MinePilot's own web search returned, but search queries themselves are sent without
+  approval. The protection against changes is that you read and approve every one. Read diffs and console commands before you approve.
 - A console command can do anything the Minecraft console can do, including actions of installed plugins.
   Rollback does not undo commands or power actions.
 - Downloaded plugins and mods are third-party code that runs on your server. Checksums are compared when the
-  source provides one, but files above `max_file_read_bytes` cannot be hashed and are reported as unverified.
+  source provides one, but files above `content_hash_max_bytes` (64 MiB) cannot be hashed and are reported as
+  unverified. Direct URLs and some sources have no checksum, so the file can change after you approve.
 - Wings downloads install files itself. MinePilot checks the URL first, but does not control what Wings does
   with later redirects.
 - The admin-configured SearXNG URL may point into your network and is not restricted by `SafeHttp`.
@@ -57,6 +60,8 @@ Before text goes to the AI, values of keys that look secret (`password`, `secret
   you trust all users.
 - Only the normal logout event purges conversations. Logging out other devices or deleting a user does not;
   the conversation expiry and the attachment prune job clean up later.
+- A name pattern such as `*.yml` as an exclusion blocks every folder delete, folder rename and archive extraction,
+  because the folder could contain a match.
 - Free-text exclusions that are not paths are shown to the AI but not enforced.
 - There are no usage or cost limits.
 

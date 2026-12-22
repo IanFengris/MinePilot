@@ -6,9 +6,9 @@ change it: files, console commands, plugins and mods, backups and power.
 
 ## Status: not yet run
 
-**MinePilot 0.1.0 has never been run.** No PHP runtime was available while it was written.
+**MinePilot 0.1.0 has never been used on a real panel.**
 
-- The tests, Pint and PHPStan have **never** been executed.
+- The automated tests pass against Pelican Panel 1.0.0 (2026-12-22). PHPStan and Pint still report issues.
 - It has never been installed in a real panel or connected to a real Wings daemon.
 - No AI provider has been called for real, including "Sign in with ChatGPT".
 

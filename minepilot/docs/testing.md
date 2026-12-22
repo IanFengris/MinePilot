@@ -1,7 +1,7 @@
 # Testing
 
-**Nothing below has been run yet.** No PHP runtime was available while MinePilot was written, so expect to fix
-problems on the first run.
+The Pest suite passed on 2026-12-22 (995 tests, PHP 8.4, Pelican Panel 1.0.0). PHPStan and Pint still report issues,
+and the manual checklist below **has not been done yet**.
 
 The plugin cannot be tested on its own. Pest, Larastan, Pint and the test base classes come from Pelican Panel.
 

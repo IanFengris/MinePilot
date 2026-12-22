@@ -26,7 +26,6 @@ final class ChangeRecordFactory extends Factory
             'uuid' => (string) Str::uuid(),
             'server_id' => Server::factory(),
             'user_id' => User::factory(),
-            'execution_id' => (string) \Illuminate\Support\Str::uuid(),
             'plan_hash' => hash('sha256', (string) Str::uuid()),
             'step_index' => 0,
             'step_type' => StepType::FileWrite,

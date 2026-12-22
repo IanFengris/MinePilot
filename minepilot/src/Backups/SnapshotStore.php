@@ -45,6 +45,33 @@ final class SnapshotStore
         $this->disk()->delete($diskPath);
     }
 
+    public function lastModified(string $diskPath): int
+    {
+        return $this->disk()->lastModified($diskPath);
+    }
+
+    /**
+     * Every snapshot file on the disk, never anything outside the snapshot folder.
+     *
+     * @return iterable<list<string>>
+     */
+    public function chunks(int $size = 500): iterable
+    {
+        $root = trim((string) config('minepilot.snapshot_path'), '/');
+        if ($root === '') {
+            return;
+        }
+
+        foreach ($this->disk()->directories($root) as $directory) {
+            $files = array_values(array_filter(
+                $this->disk()->files($directory),
+                static fn (string $file): bool => str_ends_with($file, '.bin'),
+            ));
+
+            yield from array_chunk($files, $size);
+        }
+    }
+
     private function disk(): Filesystem
     {
         return Storage::disk((string) config('minepilot.snapshot_disk'));

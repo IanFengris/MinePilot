@@ -12,6 +12,7 @@ use MinePilot\Support\Clock;
 
 /**
  * Applies the owner's retention settings to file snapshots: too old first, then oldest first above the size cap.
+ * A change loses all its snapshots together, so it stays either fully restorable or not at all.
  * Only deletes snapshot rows and their files. Never touches server files or Pelican's own backups.
  */
 final class RetentionService
@@ -33,7 +34,7 @@ final class RetentionService
         );
     }
 
-    /** Prunes every server that has snapshots. @return int number of snapshots deleted */
+    /** Prunes every server that has snapshots, then sweeps files without a row. @return int number of snapshots deleted */
     public function pruneAll(): int
     {
         $deleted = 0;
@@ -42,6 +43,8 @@ final class RetentionService
         foreach ($serverIds as $serverId) {
             $deleted += $this->pruneServer((int) $serverId);
         }
+
+        $this->sweepOrphans();
 
         return $deleted;
     }
@@ -62,14 +65,14 @@ final class RetentionService
         }
 
         $deleted = 0;
-        $old = FileSnapshot::query()
+        $changeIds = FileSnapshot::query()
             ->where('server_id', $serverId)
             ->where('created_at', '<', $this->clock->now()->subDays($days))
-            ->lazyById();
+            ->distinct()
+            ->pluck('change_record_id');
 
-        foreach ($old as $snapshot) {
-            $this->remove($snapshot);
-            $deleted++;
+        foreach ($changeIds as $changeId) {
+            $deleted += $this->removeChange((int) $changeId);
         }
 
         return $deleted;
@@ -80,24 +83,56 @@ final class RetentionService
         $total = (int) FileSnapshot::query()->where('server_id', $serverId)->sum('size_bytes');
         $deleted = 0;
 
-        // Zero-size rows ("file did not exist") free nothing and are the only record of a created file: keep them.
-        foreach (FileSnapshot::query()->where('server_id', $serverId)->where('size_bytes', '>', 0)->lazyById() as $snapshot) {
+        // Changes with only zero-size rows ("file did not exist") free nothing and are never candidates.
+        $changes = FileSnapshot::query()
+            ->where('server_id', $serverId)
+            ->selectRaw('change_record_id, SUM(size_bytes) AS bytes')
+            ->groupBy('change_record_id')
+            ->havingRaw('SUM(size_bytes) > 0')
+            ->orderByRaw('MIN(id)')
+            ->toBase()
+            ->get();
+
+        foreach ($changes as $change) {
             if ($total <= $limitBytes) {
                 break;
             }
-            $total -= $snapshot->size_bytes;
-            $this->remove($snapshot);
-            $deleted++;
+            $total -= (int) $change->bytes;
+            $deleted += $this->removeChange((int) $change->change_record_id);
         }
 
         return $deleted;
     }
 
-    private function remove(FileSnapshot $snapshot): void
+    /** @return int number of snapshots deleted */
+    private function removeChange(int $changeId): int
     {
-        if ($snapshot->disk_path !== '') {
-            $this->store->delete($snapshot->disk_path);
+        $query = FileSnapshot::query()->where('change_record_id', $changeId);
+        $paths = (clone $query)->where('disk_path', '!=', '')->pluck('disk_path');
+
+        // Rows first and in one statement: a crash leaves orphan files (swept later), never a partial set.
+        $deleted = (int) $query->delete();
+
+        foreach ($paths as $path) {
+            $this->store->delete($path);
         }
-        $snapshot->delete();
+
+        return $deleted;
+    }
+
+    /** Deleting a server or user cascades the rows but leaves the files. The age spares one being written now. */
+    private function sweepOrphans(): void
+    {
+        $cutoff = $this->clock->now()->subDay()->getTimestamp();
+
+        foreach ($this->store->chunks() as $paths) {
+            $known = FileSnapshot::query()->whereIn('disk_path', $paths)->pluck('disk_path')->all();
+
+            foreach (array_diff($paths, $known) as $path) {
+                if ($this->store->lastModified($path) < $cutoff) {
+                    $this->store->delete($path);
+                }
+            }
+        }
     }
 }

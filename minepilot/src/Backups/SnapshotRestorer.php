@@ -7,7 +7,9 @@ declare(strict_types=1);
 namespace MinePilot\Backups;
 
 use App\Models\Server;
+use Illuminate\Support\Collection;
 use MinePilot\Enums\ChangeStatus;
+use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\RollbackFailed;
 use MinePilot\Models\ChangeRecord;
 use MinePilot\Models\FileSnapshot;
@@ -40,11 +42,44 @@ final class SnapshotRestorer
             throw new RollbackFailed('no_snapshot');
         }
 
+        if ($this->isIncomplete($change, $snapshots)) {
+            throw new RollbackFailed('no_snapshot');
+        }
+
         foreach ($snapshots as $snapshot) {
             if ($snapshot->existed && ! $this->store->exists($snapshot->disk_path)) {
                 throw new RollbackFailed('snapshot_expired');
             }
         }
+    }
+
+    /**
+     * Restoring only part of a change loses data (older versions pruned rows one by one, and a renamed
+     * folder only ever had a row for its new name).
+     *
+     * @param  Collection<int, FileSnapshot>  $snapshots
+     */
+    private function isIncomplete(ChangeRecord $change, Collection $snapshots): bool
+    {
+        if ($change->step_type === StepType::FileRename && $snapshots->count() < 2) {
+            return true;
+        }
+        if ($change->target_path !== null && ! $snapshots->contains('path', $change->target_path)) {
+            return true;
+        }
+
+        // The file name carries the position in the change ("uuid-2.bin"): more positions than rows = rows are gone.
+        $pattern = '/^'.preg_quote($change->uuid, '/').'-(\d+)\.bin$/';
+
+        return $snapshots->contains(
+            fn (FileSnapshot $snapshot): bool => preg_match($pattern, basename($snapshot->disk_path), $match) === 1
+                && (int) $match[1] >= $snapshots->count(),
+        );
+    }
+
+    public function exists(Server $server, string $path): bool
+    {
+        return $this->gateway->fileExists($server, $path);
     }
 
     /** sha256 of the file now, or null when it does not exist. */

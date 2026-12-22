@@ -12,9 +12,11 @@ use Illuminate\Support\Facades\Cache;
 use MinePilot\Access\AccessGuard;
 use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\ChangeStatus;
+use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Exceptions\RollbackConflict;
 use MinePilot\Exceptions\RollbackFailed;
+use MinePilot\Exceptions\ServerInConflict;
 use MinePilot\Models\ChangeRecord;
 use MinePilot\Support\CacheKeys;
 use Illuminate\Support\Str;
@@ -90,8 +92,12 @@ final class RollbackService
         $change->refresh();
         $server = $change->server;
 
+        if ($server->isInConflictState()) {
+            throw new ServerInConflict();
+        }
         $this->access->assert($user, $server, AiPermission::FileWrite);
         $this->restorer->assertRestorable($change);
+        $this->assertFilePermissions($change, $user);
         if (! $force) {
             $this->assertNoConflict($change);
         }
@@ -116,15 +122,40 @@ final class RollbackService
         return $record;
     }
 
+    /** Undoing may delete or recreate files, which needs more than the right to edit them. */
+    private function assertFilePermissions(ChangeRecord $change, User $user): void
+    {
+        foreach ($change->snapshots()->get() as $snapshot) {
+            if ($this->restorer->exists($change->server, $snapshot->path) === $snapshot->existed) {
+                continue;
+            }
+            $this->access->assert($user, $change->server, $snapshot->existed ? AiPermission::FileCreate : AiPermission::FileDelete);
+        }
+    }
+
     /** @throws RollbackConflict */
     private function assertNoConflict(ChangeRecord $change): void
     {
-        if ($change->after_sha256 === null || $change->target_path === null) {
-            return;
-        }
+        $snapshots = $change->snapshots()->orderBy('id')->get();
+        // A rename's new name is expected to hold what the old name held.
+        $movedSha = $change->step_type === StepType::FileRename ? $snapshots->firstWhere('existed', true)?->sha256 : null;
 
-        if ($this->restorer->currentSha($change->server, $change->target_path) !== $change->after_sha256) {
-            throw new RollbackConflict($change->target_path);
+        foreach ($snapshots as $snapshot) {
+            $current = $this->restorer->currentSha($change->server, $snapshot->path);
+
+            $conflict = match (true) {
+                // The state MinePilot left behind is known exactly.
+                $snapshot->path === $change->target_path && $change->after_sha256 !== null => $current !== $change->after_sha256,
+                // Missing: restoring or removing it overwrites nothing.
+                $current === null => false,
+                // An applied change left no file here (delete, old name of a rename); otherwise it may be untouched.
+                $snapshot->existed => $change->status === ChangeStatus::Applied || $current !== $snapshot->sha256,
+                default => $current !== $movedSha,
+            };
+
+            if ($conflict) {
+                throw new RollbackConflict($snapshot->path);
+            }
         }
     }
 }

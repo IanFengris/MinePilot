@@ -123,7 +123,7 @@ final class RequestReadAccessTool extends ReadOnlyTool
             pending: new PendingInteraction(
                 (string) Str::uuid(),
                 PendingType::ReadRequest,
-                ['paths' => $paths, 'reason' => $reason],
+                ['paths' => $paths, 'reason' => $reason, 'dropped' => $dropped],
                 $this->clock->now(),
             ),
         );

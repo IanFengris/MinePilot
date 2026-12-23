@@ -48,13 +48,17 @@ final class PendingAnswers
             // Only paths that are both allowed now and on the card that is being answered.
             $paths = array_values(array_intersect($checked, $this->cardPaths($pending)));
 
+            // The tool's own text never reached the AI: this answer takes its place.
+            $dropped = array_filter((array) ($pending->payload['dropped'] ?? []), 'is_string');
+            $note = $dropped === [] ? '' : "\n".__('minepilot::tools.request_read_access.dropped', ['paths' => implode(', ', $dropped)]);
+
             if ($paths === []) {
-                $this->replies->resolve($state, __('minepilot::chat.replies.read_denied'));
+                $this->replies->resolve($state, __('minepilot::chat.replies.read_denied').$note);
 
                 return;
             }
             $state->readGrants[] = new ReadGrant($paths, $this->clock->now());
-            $this->replies->resolve($state, __('minepilot::chat.replies.read_allowed', ['paths' => implode(', ', $paths)]));
+            $this->replies->resolve($state, __('minepilot::chat.replies.read_allowed', ['paths' => implode(', ', $paths)]).$note);
         });
     }
 

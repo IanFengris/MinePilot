@@ -87,7 +87,7 @@ test('test_tool_call_pauses_for_the_user_and_resumes_after_the_answer', function
 
 test('test_denied_read_request_adds_no_grant_but_still_resumes', function () {
     $f = F::make();
-    $f->adapter->queueToolCall('request_read_access', ['paths' => ['server.properties'], 'reason' => 'check'], id: 'call_1');
+    $f->adapter->queueToolCall('request_read_access', ['paths' => ['server.properties', '.pelican/x'], 'reason' => 'check'], id: 'call_1');
     $f->adapter->queueText('Understood.');
     $f->chat()->sendMessage($f->user, $f->server, 'Look at my settings');
     $waiting = $f->state();
@@ -96,7 +96,7 @@ test('test_denied_read_request_adds_no_grant_but_still_resumes', function () {
 
     expect($f->state()->hasReadGrant('server.properties'))->toBeFalse()
         ->and($f->state()->readGrants)->toBe([])
-        ->and($f->state()->messages[2]->text)->toContain('denied');
+        ->and($f->state()->messages[2]->text)->toContain('denied', 'Not requested', '.pelican/x');
 });
 
 test('test_answering_the_same_card_twice_changes_nothing', function () {

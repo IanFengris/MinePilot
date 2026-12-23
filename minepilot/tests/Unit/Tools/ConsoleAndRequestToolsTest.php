@@ -101,7 +101,7 @@ test('test_request_read_access_returns_a_pending_read_request', function () {
     expect($result->isError)->toBeFalse()
         ->and($result->pending)->not->toBeNull()
         ->and($result->pending->type)->toBe(PendingType::ReadRequest)
-        ->and($result->pending->payload)->toBe(['paths' => ['plugins', 'server.properties'], 'reason' => 'Check plugins']);
+        ->and($result->pending->payload)->toBe(['paths' => ['plugins', 'server.properties'], 'reason' => 'Check plugins', 'dropped' => []]);
 });
 
 test('test_request_read_access_drops_invalid_and_denied_paths', function () {

@@ -27,6 +27,7 @@ return [
     ],
     'notes' => [
         'truncated' => '[truncated after :limit bytes]',
+        'truncated_start' => '[only the last :limit bytes are shown]',
         'image_skipped' => 'This model cannot see images, so the image is not sent.',
         'image_sent' => 'The image is sent to the model.',
         'zip_header' => 'Zip contents (names and sizes only, nothing is extracted):',

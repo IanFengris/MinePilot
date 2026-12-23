@@ -183,15 +183,18 @@ test('test_text_is_redacted_for_the_model_and_in_the_preview', function () {
 });
 
 test('test_long_text_is_truncated_after_redaction', function () {
-    config()->set('minepilot.max_file_read_bytes', 20);
+    config()->set('minepilot.attachment_text_max_bytes', 20);
     $user = attUser(7, attEverything());
     $server = attServer();
     $service = attService();
-    $id = $service->store($user, $server, attFile('a.log', str_repeat('abcdefghij', 10)))->id;
+    $id = $service->store($user, $server, attFile('a.txt', str_repeat('abcdefghij', 10)))->id;
 
     $text = (string) $service->forMessage($user, $server, [$id])[0]->text;
 
     expect($text)->toStartWith(str_repeat('abcdefghij', 2))->toContain('truncated')->not->toContain(str_repeat('abcdefghij', 3));
+
+    $log = $service->store($user, $server, attFile('b.log', str_repeat('old line ', 10).'the crash'))->id;
+    expect((string) $service->forMessage($user, $server, [$log])[0]->text)->toEndWith('the crash');
 });
 
 test('test_images_are_sent_only_when_the_model_supports_images', function () {

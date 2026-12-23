@@ -78,9 +78,13 @@ final class AttachmentContentBuilder
         $name = $stored->sourcePath ?? $stored->attachment->name;
         $redacted = $this->redactor->redactFile($name, $raw);
 
-        $limit = (int) config('minepilot.max_file_read_bytes');
+        $limit = (int) config('minepilot.attachment_text_max_bytes');
         if (strlen($redacted) <= $limit) {
             return $redacted;
+        }
+
+        if (preg_match('/\.log\b/i', $name) === 1) { // the newest lines are at the end
+            return __('minepilot::attachments.notes.truncated_start', ['limit' => $limit])."\n".mb_strcut($redacted, -$limit);
         }
 
         return mb_strcut($redacted, 0, $limit)."\n".__('minepilot::attachments.notes.truncated', ['limit' => $limit]);

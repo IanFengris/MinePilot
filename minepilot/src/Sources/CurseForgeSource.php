@@ -173,11 +173,9 @@ final class CurseForgeSource implements ContentSource
             return [];
         }
         $params = ['gameVersion' => $filter->gameVersion];
-        foreach ($filter->loaders as $loader) {
-            if (isset(self::LOADER_TYPES[strtolower($loader)])) {
-                $params['modLoaderType'] = self::LOADER_TYPES[strtolower($loader)];
-                break;
-            }
+        $types = array_unique(array_values(array_intersect_key(self::LOADER_TYPES, array_flip(array_map('strtolower', $filter->loaders)))));
+        if (count($types) === 1) { // only one can be sent; a Quilt server also runs Fabric mods, so it filters later
+            $params['modLoaderType'] = $types[0];
         }
 
         return $params;

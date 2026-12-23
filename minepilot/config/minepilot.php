@@ -56,6 +56,9 @@ return [
     // Largest single attachment (bytes) a user may upload to the chat (10 MiB).
     'max_attachment_bytes' => 10485760,
 
+    // Most text of one attachment that is sent to the AI (bytes, about 50,000 tokens). It is sent again with every step.
+    'attachment_text_max_bytes' => 200000,
+
     // Maximum number of attachments in a single chat message.
     'max_attachments_per_message' => 10,
 

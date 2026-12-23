@@ -21,6 +21,9 @@ final class IdTokenVerifier
     /** Only RS256 is accepted; the key set is parsed with this algorithm so "alg" cannot be downgraded. */
     private const ALGORITHM = 'RS256';
 
+    /** A token issued "now" must not fail because the panel's clock is a little slow. */
+    private const CLOCK_LEEWAY_SECONDS = 30;
+
     /**
      * @param  array<string, mixed>  $jwks  decoded JWKS document ({"keys": [...]})
      *
@@ -47,10 +50,14 @@ final class IdTokenVerifier
     /** @param array<string, mixed> $jwks */
     private function check(string $idToken, array $jwks, string $clientId, ?string $nonce): VerifiedIdentity
     {
+        $leeway = JWT::$leeway;
+        JWT::$leeway = self::CLOCK_LEEWAY_SECONDS;
         try {
             $claims = (array) JWT::decode($idToken, JWK::parseKeySet($jwks, self::ALGORITHM)); // checks signature, exp and nbf
         } catch (Throwable) { // any library error (bad signature, expired, malformed, unknown key) means "invalid"
             throw new OAuthFailure(OAuthFailure::REASON_ID_TOKEN_INVALID);
+        } finally {
+            JWT::$leeway = $leeway;
         }
 
         $audience = (array) ($claims['aud'] ?? []);

@@ -13,7 +13,7 @@ final class SafeFileName
     /** @var list<string> */
     public const EXTENSIONS = ['jar', 'zip', 'phar'];
 
-    private const PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._+()\[\] -]{0,200}$/';
+    private const PATTERN = '/^[A-Za-z0-9(\[][A-Za-z0-9._+()\[\] -]{0,200}$/';
 
     /**
      * The name when it is a plain .jar/.zip/.phar file name without any path part, otherwise null.

@@ -13,6 +13,7 @@ test('test_phar_is_installable_on_pocketmine_only', function () {
     $directories = new ContentDirectories();
 
     expect(SafeFileName::clean('Economy.phar'))->toBe('Economy.phar')
+        ->and(SafeFileName::clean('[1.20.1] SecurityCraft v1.9.jar'))->not->toBeNull()
         ->and($directories->allowsFileName('Economy.phar', ServerSoftware::PocketMine))->toBeTrue()
         ->and($directories->allowsFileName('Economy.phar', ServerSoftware::Paper))->toBeFalse()
         ->and($directories->allowsFileName('Economy.PHAR', ServerSoftware::Fabric))->toBeFalse()

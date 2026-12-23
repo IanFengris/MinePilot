@@ -171,3 +171,13 @@ test('test_read_console_reads_with_the_log_cap_and_returns_valid_utf8', function
         ->and(mb_check_encoding($result->forAi, 'UTF-8'))->toBeTrue()
         ->and($f->gateway->readLimits['logs/latest.log'])->toBe((int) config('minepilot.console_log_max_bytes'));
 });
+
+test('test_read_console_keeps_the_newest_lines_when_the_output_is_too_long', function () {
+    config(['minepilot.tool_output_max_chars' => 300]);
+    $f = new ToolFixtures((new FakeServerGateway())->put('logs/latest.log', logLines(100)));
+
+    $text = consoleTool($f)->run($f->context(['logs']), [])->forAi;
+
+    expect($text)->toEndWith("line 99\nline 100")->not->toContain("line 1\n")->toStartWith('Log: logs/latest.log')
+        ->and(mb_strlen($text))->toBeLessThanOrEqual(300);
+});

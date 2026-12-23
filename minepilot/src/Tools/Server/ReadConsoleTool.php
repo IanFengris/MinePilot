@@ -80,9 +80,20 @@ final class ReadConsoleTool extends ReadOnlyTool
         $lines = preg_split('/\r\n|\n|\r/', rtrim(mb_scrub($this->gateway->readFile($context->server, $path, (int) config('minepilot.console_log_max_bytes')), 'UTF-8'))) ?: [];
         $tail = array_slice($lines, -$count);
 
-        return $this->support->result(
-            __('minepilot::tools.read_console.header', ['path' => $path, 'count' => count($tail)])."\n".implode("\n", $tail),
-        );
+        // Redacted before it is cut. The end is kept, because a crash is at the bottom of the log.
+        $body = $this->support->redactor->redactText(implode("\n", $tail));
+        $room = (int) config('minepilot.tool_output_max_chars') - mb_strlen($this->header($path, $body));
+        if (mb_strlen($body) > $room) {
+            $body = mb_substr($body, -max(1, $room));
+            $body = ltrim(strstr($body, "\n") ?: $body, "\n"); // no half line at the start
+        }
+
+        return $this->support->result($this->header($path, $body).$body);
+    }
+
+    private function header(string $path, string $body): string
+    {
+        return __('minepilot::tools.read_console.header', ['path' => $path, 'count' => substr_count($body, "\n") + 1])."\n";
     }
 
     /**

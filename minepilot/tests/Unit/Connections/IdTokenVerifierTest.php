@@ -25,6 +25,13 @@ final class IdTokenVerifierTest extends TestCase
         $this->assertSame(['sub-1', 'me@example.com'], [$identity->subject, $identity->email]);
     }
 
+    public function test_accepts_a_token_from_a_slightly_faster_clock(): void
+    {
+        $key = $this->newKey();
+
+        $this->assertSame('sub-1', (new IdTokenVerifier())->verify($this->idToken($key, ['iat' => time() + 10]), $this->jwks($key), 'oaiapp_issued', 'nonce-1')->subject);
+    }
+
     /** @return array<string, array{0: array<string, mixed>}> */
     public static function badClaims(): array
     {

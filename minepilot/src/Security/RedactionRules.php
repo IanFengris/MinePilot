@@ -31,7 +31,7 @@ final class RedactionRules
     public const FORMAT_TEXT = 'text';
 
     /** Keys whose value is a secret (plan section 9). Deliberately broad: over-redacting is the safe side. */
-    private const KEY_PATTERN = '/((?<!by|com)pass(?!eng|ive)|pwd|secret|token|credential|(api|access|private)[_-]?key)/i';
+    private const KEY_WORDS = '(?:(?<!by|com)pass(?!eng|ive)|pwd|secret|token|credential|(?:api|access|private)[_-]?key)';
 
     /** Files that are secrets as a whole (Velocity's forwarding secret). Compared case-insensitively. */
     private const FULLY_REDACTED_FILES = ['forwarding.secret'];
@@ -66,21 +66,34 @@ final class RedactionRules
     private const LINE_PATTERNS = [
         self::FORMAT_PROPERTIES => '/^(?<pre>[+\-]?+[ \t]*+(?:[#!;]++[ \t]*(?=[\w.\-]+[ \t]*[=:]))?)(?<key>[^\s#!=:][^=:\r\n]*?)(?<sep>[ \t]*[=:][ \t]*)(?<value>[^\r\n]+)/m',
         self::FORMAT_YAML => '/^(?<pre>[+\-]?+[ \t]*(?:#++[ \t]*(?=(?:-[ \t]+)?["\']?[\w.\-]+["\']?[ \t]*:[ \t]))?(?:-[ \t]+)?)(?<key>"[^"\r\n]+"|\'[^\'\r\n]+\'|[^\s#:\'"][^:\r\n]*?)(?<sep>[ \t]*:[ \t]+)(?<value>[^\r\n]+)/m',
-        self::FORMAT_TOML => '/^(?<pre>[+\-]?+[ \t]*+(?:#++[ \t]*)?)(?<key>[A-Za-z0-9_.\-"\']+)(?<sep>[ \t]*=[ \t]*)(?<value>"""[\s\S]*?"""[^\r\n]*|\'\'\'[\s\S]*?\'\'\'[^\r\n]*|\[[^\]]*\][^\r\n]*|[^\r\n]+)/m',
-        self::FORMAT_JSON => '/(?<key>"[^"\\\\\r\n]+")(?<sep>\s*:\s*)(?<value>"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|-?[\w.+\-]+|\[(?:[^\[\]{}"]|"(?:[^"\\\\]|\\\\.)*+")*+\])/',
-        self::FORMAT_TEXT => '/(?<pre>^|[\s{,;<(])(?<key>["\']?[\w.\-]+["\']?)(?<sep>[ \t]*[:=](?![:=])[ \t]*)(?<value>"(?:[^"\\\\\r\n]|\\\\.)*"|\'[^\'\r\n]*\'|\[[^\]]*\]|[^\s,;}<>"\'\[{(][^\s,;}<>]*)/m',
+        self::FORMAT_TOML => '/^(?<pre>[+\-]?+[ \t]*+(?:#++[ \t]*)?)(?<key>[A-Za-z0-9_.\-"\']+)(?<sep>[ \t]*=[ \t]*)(?<value>"""[\s\S]*?"""[^\r\n]*|\'\'\'[\s\S]*?\'\'\'[^\r\n]*|[^\r\n]+)/m',
+        self::FORMAT_JSON => '/(?<key>"[^"\\\\\r\n]+")(?<sep>\s*:\s*)(?<value>"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|-?[\w.+\-]+)/',
+        self::FORMAT_TEXT => '/(?<pre>^|[\s{,;<(])(?<key>["\']?[\w.\-]+["\']?)(?<sep>[ \t]*[:=](?![:=])[ \t]*)(?<value>"(?:[^"\\\\\r\n]|\\\\.)*"|\'[^\'\r\n]*\'|[^\s,;}<>"\'\[{(][^\s,;}<>]*)/m',
     ];
 
     /**
-     * Extra places a secret can sit in, whatever the format: inline maps ("{user: a, password: b}"), URL
-     * parameters ("?password=b") and XML elements.
+     * Groups below a secret key, hidden as a whole because the names inside say nothing ("tokens": {"discord": …}):
+     * brackets and braces in any nesting, and XML elements. A group without an end reaches to the end of the text.
+     *
+     * @var list<string>
+     */
+    private const GROUP_PATTERNS = [
+        '/(?<key>"(?=[^"\r\n]*'.self::KEY_WORDS.')[^"\\\\\r\n]+"|(?<![\w.\-])(?=[\w.\-]*'.self::KEY_WORDS.')[\w.\-]++\'?)(?<sep>\s*[:=]\s*|[ \t]*(?=\{))(?<value>[\[{](?:[^\[\]{}"]++|"(?:[^"\\\\]|\\\\.)*+"|"|(?&value))*+(?:[\]}]|\z))/i',
+        '/(?<pre><)(?<key>(?=[\w.:\-]*'.self::KEY_WORDS.')[\w.:\-]++)(?<sep>(?:\s[^<>]*)?(?<!\/)>)(?<value>[\s\S]+?)(?=<\/\k<key>\s*>|\z)/i',
+    ];
+
+    /** "[tokens]" in TOML and INI files, with all lines up to the next section. */
+    public const SECTION_PATTERN = '/^(?<head>[+\- ]?[ \t]*\[+[ \t]*(?<key>[^\[\]\r\n]+?)[ \t]*\]+[^\r\n]*)(?<body>(?:\r?\n(?![+\- ]?[ \t]*\[)[^\r\n]*)*+)/m';
+
+    /**
+     * Extra places a secret can sit in, whatever the format: inline maps ("{user: a, password: b}") and URL
+     * parameters ("?password=b").
      *
      * @var list<string>
      */
     private const INLINE_PATTERNS = [
-        '/(?<pre>[{,][ \t]*)(?<key>["\']?[\w.\-]+["\']?)(?<sep>[ \t]*[:=](?![:=])[ \t]*)(?<value>"(?:[^"\\\\\r\n]|\\\\.)*"|\'[^\'\r\n]*\'|\[[^\]]*\]|[^\s,}\[{"\'][^,}\r\n]*)/',
+        '/(?<pre>[{,][ \t]*)(?<key>["\']?[\w.\-]+["\']?)(?<sep>[ \t]*[:=](?![:=])[ \t]*)(?<value>"(?:[^"\\\\\r\n]|\\\\.)*"|\'[^\'\r\n]*\'|[^\s,}\[{"\'][^,}\r\n]*)/',
         '/(?<pre>[?&;])(?<key>[\w.\-]+)(?<sep>=)(?<value>[^&;\s"\'<>]+)/',
-        '/(?<pre><)(?<key>[\w.:\-]+)(?<sep>(?:\s[^<>]*)?>)(?<value><!\[CDATA\[[\s\S]*?\]\]>|[^<>]+)(?=<\/)/',
     ];
 
     /**
@@ -100,7 +113,7 @@ final class RedactionRules
 
     public function isSecretKey(string $key): bool
     {
-        return preg_match(self::KEY_PATTERN, $key) === 1;
+        return preg_match('/'.self::KEY_WORDS.'/i', $key) === 1;
     }
 
     /** Format of a config file by its extension, or null when the file is not structured config. */
@@ -112,6 +125,12 @@ final class RedactionRules
         }
 
         return self::EXTENSIONS[pathinfo($name, PATHINFO_EXTENSION)] ?? null;
+    }
+
+    /** @return list<string> */
+    public function groupPatterns(): array
+    {
+        return self::GROUP_PATTERNS;
     }
 
     /** @return list<string> */

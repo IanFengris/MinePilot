@@ -55,14 +55,34 @@ final class SecretRedactor
 
     private function redactKeys(string $content, string $format): string
     {
+        $content = $this->replaceAll($this->rules->groupPatterns(), $content, $format);
+
         if ($format === RedactionRules::FORMAT_YAML) {
             $content = $this->redactYamlBlocks($content);
         }
+        if ($format === RedactionRules::FORMAT_TOML || $format === RedactionRules::FORMAT_PROPERTIES) {
+            $content = preg_replace_callback(
+                RedactionRules::SECTION_PATTERN,
+                fn (array $match): string => $this->rules->isSecretKey($match['key'])
+                    ? $match['head'].$this->replaceAll($this->rules->patterns($format), $match['body'], $format, true)
+                    : $match[0],
+                $content,
+            ) ?? $this->failed();
+        }
 
-        foreach ($this->rules->patterns($format) as $pattern) {
+        return $this->replaceAll($this->rules->patterns($format), $content, $format);
+    }
+
+    /**
+     * @param  list<string>  $patterns
+     * @param  bool  $all  replace every value, whatever its key is called
+     */
+    private function replaceAll(array $patterns, string $content, string $format, bool $all = false): string
+    {
+        foreach ($patterns as $pattern) {
             $content = preg_replace_callback(
                 $pattern,
-                fn (array $match): string => $this->redactMatch($match, $format),
+                fn (array $match): string => $this->redactMatch($match, $format, $all),
                 $content,
             );
             if ($content === null) {
@@ -74,45 +94,68 @@ final class SecretRedactor
     }
 
     /**
-     * YAML values below their key: "password:" or "password: |" followed by indented text, and lists. Keys inside
-     * such a block are judged on their own by the line pattern.
+     * Everything indented below a secret key: text on the next lines, lists, and named entries whatever their
+     * name is. Only on/off values and ordinary comments stay readable.
      */
     private function redactYamlBlocks(string $content): string
     {
         $isDiff = str_starts_with($content, '--- a/'); // DiffRenderer output: every line has a marker in front
-        $label = null;
-        $indent = 0;
-        $literal = false;
-        $out = '';
+        /** @var list<array{label: string, indent: int, literal: bool}> $blocks the open blocks, innermost last */
+        $blocks = [];
+        $out = [];
 
-        foreach (explode("\n", $content) as $number => $line) {
+        foreach (explode("\n", $content) as $line) {
             $marker = $isDiff ? substr($line, 0, 1) : '';
             $body = substr($line, strlen($marker));
             $text = trim($body);
             $depth = strspn($body, " \t");
-            $out .= $number === 0 ? '' : "\n";
+            if ($text === '') {
+                $out[] = $line;
 
-            if ($label !== null && $text !== '') {
-                $inside = $depth > $indent || (! $literal && $depth === $indent && str_starts_with($text, '- '));
-                $label = $inside ? $label : null;
-                $item = $inside && ! $literal && preg_match('/^(?:-[ \t]+)+/', $text, $match) === 1 ? $match[0] : '';
-                if ($inside && ($literal || preg_match('/^(?:#|(?:"[^"]*"|\'[^\']*\'|[^\s"\'#:][^:]*):(?:\s|$))/', substr($text, strlen($item))) !== 1)) {
-                    $out .= $marker.substr($body, 0, $depth).$item.$this->rules->placeholder($label).(str_ends_with($line, "\r") ? "\r" : '');
+                continue;
+            }
 
-                    continue;
+            while ($blocks !== [] && ! $this->isInside($blocks[array_key_last($blocks)], $depth, $text)) {
+                array_pop($blocks);
+            }
+            $block = $blocks === [] ? null : $blocks[array_key_last($blocks)];
+
+            if ($block !== null && $block['literal']) {
+                $text = $this->rules->placeholder($block['label']);
+            } elseif (preg_match('/^(?<item>(?:-[ \t]+)*)(?<key>"[^"]+"|\'[^\']+\'|[^\s#:"\'][^:]*?)(?<sep>[ \t]*:)(?:[ \t]+(?<value>.*))?$/', $text, $match) === 1) {
+                $value = $match['value'] ?? '';
+                $header = preg_match('/^[|>]/', $value) === 1;
+                if (($value === '' || $header || $value[0] === '#') && ($block !== null || $this->rules->isSecretKey($match['key']))) {
+                    $blocks[] = [
+                        'label' => $this->rules->isSecretKey($match['key']) ? trim($match['key'], "\"'") : $block['label'] ?? '',
+                        'indent' => $depth + strlen($match['item']),
+                        'literal' => $header,
+                    ];
+                } elseif ($block !== null && ! $this->isHarmless($value)) {
+                    $text = $match['item'].$match['key'].$match['sep'].' '.$this->rules->placeholder($block['label']);
                 }
+            } elseif ($block !== null && preg_match('/^(?<pre>#+[ \t]*(?:-[ \t]+|[\w.\-]+:[ \t]+)|(?:-[ \t]+)*(?!#|-$))(?<value>.+)$/', $text, $match) === 1 && ! $this->isHarmless($match['value'])) {
+                $text = $match['pre'].$this->rules->placeholder($block['label']);
             }
 
-            if (preg_match('/^((?:-[ \t]+)*)("[^"]+"|\'[^\']+\'|[^\s#:"\'][^:]*?)[ \t]*:(?:[ \t]+([|>#].*))?$/', $text, $match) === 1
-                && $this->rules->isSecretKey($match[2])) {
-                $label = trim($match[2], "\"'");
-                $indent = $depth + strlen($match[1]);
-                $literal = in_array($match[3][0] ?? '', ['|', '>'], true);
-            }
-            $out .= $line;
+            $out[] = $marker.substr($body, 0, $depth).$text.(str_ends_with($line, "\r") ? "\r" : '');
         }
 
-        return $out;
+        return implode("\n", $out);
+    }
+
+    /** @param  array{label: string, indent: int, literal: bool}  $block */
+    private function isInside(array $block, int $depth, string $text): bool
+    {
+        // A list may stand at the same depth as its key.
+        return $depth > $block['indent'] || (! $block['literal'] && $depth === $block['indent'] && str_starts_with($text, '- '));
+    }
+
+    /** Values that cannot be a secret. */
+    private function isHarmless(string $value): bool
+    {
+        return preg_match('/^(?:true|false|yes|no|on|off|null|~|\{\}|\[\])?(?:\s+#.*)?$/i', trim($value)) === 1
+            || str_starts_with(trim($value, " \t\"'"), RedactionRules::PLACEHOLDER_OPEN);
     }
 
     /** SECURITY: fail closed when the regex engine gives up. It is a placeholder, so it is never written back. */
@@ -122,15 +165,16 @@ final class SecretRedactor
     }
 
     /** @param array<array-key, string> $match named groups pre (optional), key, sep, value */
-    private function redactMatch(array $match, string $format): string
+    private function redactMatch(array $match, string $format, bool $all): string
     {
         $label = trim($match['key'], " \t\"'");
         $value = trim($match['value']);
 
         // Comments (a properties value may start with "#"), already redacted values and non-secret keys stay as they are.
-        if (! $this->rules->isSecretKey($label)
+        if ((! $all && ! $this->rules->isSecretKey($label))
+            || ($all && $this->isHarmless($value))
             || ($format !== RedactionRules::FORMAT_PROPERTIES && str_starts_with($value, '#'))
-            || str_contains($value, RedactionRules::PLACEHOLDER_OPEN)) {
+            || str_starts_with(ltrim($value, "\"'"), RedactionRules::PLACEHOLDER_OPEN)) {
             return $match[0];
         }
 

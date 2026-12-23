@@ -47,7 +47,7 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - Files, plugins and archives that changed after the plan was made are not deleted, removed or unpacked any more.
 - Files on one server can no longer enable MinePilot for every server of an egg: only eggs whose name, tags, image or
   startup command point to Minecraft are enabled automatically. Mappings that were already created are not changed.
-- Secret redaction also covers commented-out settings, lists, multi-line and inline values, passwords in URLs, Discord
+- Secret redaction also covers commented-out settings, whole groups below a secret name, lists, multi-line and inline values, passwords in URLs, Discord
   webhooks, bearer tokens and `.txt`, `.xml`, `.hocon`, `.json5`, `.jsonc` and `.sk` files. The AI cannot rewrite a file that
   contains a redacted value, so it can edit fewer files.
 - Paths the user excluded are hidden from directory lists, file search and the console log.

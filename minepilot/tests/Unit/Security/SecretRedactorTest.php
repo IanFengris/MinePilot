@@ -171,6 +171,16 @@ test('test_secrets_are_found_wherever_a_config_can_hold_them', function (string 
     'xml attribute' => ['c.xml', '<db user="a" password="HUNTER"/>'],
     'txt' => ['c.txt', 'password=HUNTER'],
     'skript' => ['c.sk', 'password: HUNTER'],
+    'named yaml entries' => ['c.yml', "tokens:\n  discord: HUNTER\n  password:\n    HUNTER\n  slack: HUNTER # x\n  deep:\n    er:\n      - name: HUNTER\n  text: |\n    HUNTER: 1\n  # old: HUNTER\n  # - HUNTER\n"],
+    'named yaml entries in a diff' => ['c.yml', "--- a/c.yml\n+++ b/c.yml\n@@ -1 +1 @@\n tokens:\n-  discord: HUNTER\n+  discord: HUNTER2\n"],
+    'nested yaml flow map' => ['c.yml', "x: {tokens: {discord: HUNTER, more: {a: HUNTER}}}\n"],
+    'yaml flow map over lines' => ['c.yml', "tokens: {\n  discord: HUNTER,\n  b: HUNTER }\n"],
+    'named json entries' => ['c.json', '{"db": {"tokens": {"discord": "HUNTER", "x": [{"y": "HUNTER"}], "brace": "}HUNTER"}}, "z": 1}'],
+    'cut json group' => ['c.json', '{"tokens": {"discord": "HUNTER",'],
+    'toml section' => ['c.toml', "[tokens]\ndiscord = \"HUNTER\"\nmore = [\"HUNTER\"]\n\n[tokens.sub]\na = \"HUNTER\"\n"],
+    'ini section' => ['c.ini', "[Passwords]\nadmin=HUNTER\n;old=HUNTER\n"],
+    'hocon group' => ['c.conf', "tokens {\n  discord = \"HUNTER\"\n}\n"],
+    'nested xml' => ['c.xml', '<cfg><tokens a="1"><discord>HUNTER</discord><b><c>HUNTER</c></b></tokens><port>1</port></cfg>'],
     'bearer' => ['latest.log', 'Authorization: Bearer HUNTERHUNTERHUNTER'],
 ]);
 
@@ -178,9 +188,19 @@ test('test_ordinary_config_text_stays_as_it_is', function (string $file, string 
     expect(redactor()->redactFile($file, $text))->toBe($text);
 })->with([
     ['c.yml', "bypass:\n  - world\ncompass:\n  - spawn\nurl: https://example.com:8080/a?page=2\n# The token: ask an admin for it\nlist:\n  - a: b\n"],
-    ['c.yml', "tokens:\n  # one per line\n  max: 5\nafter:\n  - x\n"],
+    ['c.yml', "tokens:\n  # one per line\n  enabled: true\n  extra: []\nafter:\n  - x\n  y: z\n"],
     ['c.sk', "if {password::%player%} is set:\n    stop\n"],
     ['c.json', '{"motd": "hi", "list": ["a", "b"], "port": 25565}'],
+]);
+
+test('test_what_follows_a_secret_group_stays_readable', function (string $file, string $text, string $rest) {
+    expect(redactor()->redactFile($file, $text))->not->toContain('HUNTER')->toEndWith($rest);
+})->with([
+    ['c.yml', "tokens:\n  discord: HUNTER\nport: 25565\n", "port: 25565\n"],
+    ['c.json', '{"tokens": {"discord": "HUNTER"}, "port": 1}', ', "port": 1}'],
+    ['c.toml', "[tokens]\ndiscord = \"HUNTER\"\n\n[server]\nport = 1\n", "\n\n[server]\nport = 1\n"],
+    ['c.conf', "tokens {\n discord = HUNTER\n}\nport = 1\n", "\nport = 1\n"],
+    ['c.xml', '<a><tokens><b>HUNTER</b></tokens><port>1</port></a>', '</tokens><port>1</port></a>'],
 ]);
 
 test('test_redacted_json_stays_valid', function () {

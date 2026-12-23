@@ -11,10 +11,15 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use MinePilot\Agents\RunFinisher;
+use MinePilot\Agents\RunGuard;
+use MinePilot\Agents\RunRef;
+use MinePilot\Agents\StaleAgentRun;
 use MinePilot\Agents\SubagentFinisher;
 use MinePilot\Agents\SubagentRunRef;
+use Throwable;
 
-/** Queued when the last subagent of a spawn call ended: delivers the merged reports and resumes the main agent. No logic of its own. */
+/** Queued when the last subagent of a spawn call ended: delivers the merged reports and resumes the main agent. */
 final class FinishSubagentsJob implements ShouldQueue
 {
     use Dispatchable;
@@ -42,5 +47,20 @@ final class FinishSubagentsJob implements ShouldQueue
     public function handle(SubagentFinisher $finisher): void
     {
         $finisher->finish(new SubagentRunRef($this->userId, $this->serverId, $this->conversationId, $this->runId), $this->token, $this->agentIds);
+    }
+
+    /** Nothing else would deliver the reports or end the run. */
+    public function failed(Throwable $exception): void
+    {
+        // exception to plan 2.2: Laravel cannot inject into failed().
+        $ref = new RunRef($this->userId, $this->serverId, $this->conversationId, $this->runId);
+        if (app(RunGuard::class)->current($ref)?->runStatus->isBusy() !== true) {
+            return;
+        }
+        try {
+            app(RunFinisher::class)->failed($ref, __('minepilot::chat.errors.unexpected'));
+        } catch (StaleAgentRun) {
+            // Stopped, deleted or replaced meanwhile: nothing to repair.
+        }
     }
 }

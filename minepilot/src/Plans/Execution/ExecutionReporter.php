@@ -68,7 +68,7 @@ final class ExecutionReporter
         }
     }
 
-    /** Final write: plan status, summary message, idle. Wakes the agent unless the user stopped the run. */
+    /** Final write: plan status, summary message, run status. Wakes the agent unless the user stopped the run. */
     public function finish(ExecutionRequest $request, User $user, ExecutionResult $result): void
     {
         $text = $this->summary($result);
@@ -84,16 +84,17 @@ final class ExecutionReporter
                 }
             }
             $state->messages[] = $message;
-            $state->runStatus = RunStatus::Idle;
+            // Never idle in between when the agent goes on: the page would stop refreshing.
+            $state->runStatus = $stopped || $result->wasCancelled() ? RunStatus::Idle : RunStatus::Running;
             $state->cancelRequested = false;
         });
-
-        // Also when the chat is gone (logout, new conversation): the plan may have left the server half changed.
-        Notification::make()->title($text)->sendToDatabase($user);
 
         if ($written && ! $stopped && ! $result->wasCancelled()) {
             $this->resumes->resume($request->userId, $request->serverId, $request->conversationId, $request->runId);
         }
+
+        // Also when the chat is gone (logout, new conversation): the plan may have left the server half changed.
+        Notification::make()->title($text)->sendToDatabase($user);
     }
 
     /**
@@ -135,7 +136,7 @@ final class ExecutionReporter
             }
             $state->activity[] = $event;
             $state->messages[] = $message;
-            $state->runStatus = RunStatus::Idle;
+            $state->runStatus = $stopped ? RunStatus::Idle : RunStatus::Running;
             $state->cancelRequested = false;
         });
 

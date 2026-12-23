@@ -17,8 +17,8 @@ use MinePilot\Jobs\Contracts\ResumesAgent;
 
 /**
  * Real ResumesAgent: after a plan was executed or the subagents finished, it puts the run back to "running"
- * and queues the next agent step. Does nothing when the conversation or run changed, the user pressed Stop, or
- * the run waits for the user. Never runs the agent inline.
+ * and queues the next agent step. Does nothing when the conversation or run changed or the run waits for
+ * the user; after a Stop the step only closes the run. Never runs the agent inline.
  */
 final class AgentResumer implements ResumesAgent
 {
@@ -28,15 +28,22 @@ final class AgentResumer implements ResumesAgent
 
     public function resume(int $userId, int $serverId, string $conversationId, string $runId): void
     {
-        try {
-            $state = $this->guard->mutate(new RunRef($userId, $serverId, $conversationId, $runId), static function (ConversationState $state): void {
-                $resumable = $state->runStatus === RunStatus::Idle || $state->runStatus === RunStatus::Running;
-                if ($state->cancelRequested || ! $resumable) {
-                    throw new StaleAgentRun();
-                }
-                $state->runStatus = RunStatus::Running;
-            });
-        } catch (StaleAgentRun) {
+        $ref = new RunRef($userId, $serverId, $conversationId, $runId);
+        $state = $this->guard->current($ref);
+        if ($state?->runStatus === RunStatus::Idle) {
+            try {
+                $state = $this->guard->mutate($ref, static function (ConversationState $state): void {
+                    if ($state->cancelRequested || $state->runStatus !== RunStatus::Idle) {
+                        throw new StaleAgentRun();
+                    }
+                    $state->runStatus = RunStatus::Running;
+                });
+            } catch (StaleAgentRun) {
+                return;
+            }
+        }
+        // "Cancelling": Stop landed a moment ago and no job is left; the queued step only closes the run.
+        if ($state === null || ! in_array($state->runStatus, [RunStatus::Running, RunStatus::Cancelling], true)) {
             return;
         }
 

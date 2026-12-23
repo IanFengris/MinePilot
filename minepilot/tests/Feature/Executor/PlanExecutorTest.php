@@ -60,7 +60,7 @@ test('test_applies_a_file_write_with_snapshot_record_and_summary', function () {
         ->and(Crypt::decryptString(Storage::disk('local')->get($snapshot->disk_path)))->toBe(EXECUTOR_OLD_MOTD)
         ->and($snapshot->disk_path)->toContain('minepilot/snapshots/'.$fx->server->uuid.'/'.$record->uuid)
         ->and($fx->planStatus())->toBe(PlanStatus::Completed)
-        ->and($fx->state()->runStatus)->toBe(RunStatus::Idle)
+        ->and($fx->state()->runStatus)->toBe(RunStatus::Running) // the agent was woken
         ->and($fx->lastMessage())->toContain('1 of 1');
 });
 

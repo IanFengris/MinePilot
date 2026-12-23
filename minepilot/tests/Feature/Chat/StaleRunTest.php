@@ -11,6 +11,7 @@ use MinePilot\Agents\StepOutcome;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Jobs\AgentResumer;
+use MinePilot\Jobs\FinishSubagentsJob;
 use MinePilot\Jobs\RunAgentStepJob;
 use MinePilot\Tests\Feature\Chat\ChatFixture as F;
 
@@ -110,4 +111,37 @@ test('test_resuming_a_finished_plan_run_queues_the_next_step_for_the_same_run', 
 
     Bus::assertDispatched(RunAgentStepJob::class, fn (RunAgentStepJob $job): bool => $job->conversationId === $state->id && $job->runId === $state->runId);
     expect($f->state()->runStatus)->toBe(RunStatus::Running);
+});
+
+test('test_a_stop_between_the_reports_and_the_next_step_still_closes_the_run', function () {
+    $f = F::make();
+    $state = $f->chat()->conversation($f->user, $f->server);
+    $f->store()->update($f->user->id, $f->server->id, function ($s): void {
+        $s->runStatus = RunStatus::Cancelling;
+        $s->cancelRequested = true;
+    });
+
+    app(AgentResumer::class)->resume($f->user->id, $f->server->id, $state->id, $state->runId);
+
+    expect($f->state()->runStatus)->toBe(RunStatus::Idle)->and($f->state()->cancelRequested)->toBeFalse();
+});
+
+test('test_a_step_that_cannot_be_queued_ends_the_run_with_a_message', function () {
+    $f = F::make();
+    config(['queue.default' => 'broken', 'queue.connections.broken' => ['driver' => 'none']]);
+
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi');
+
+    expect($f->state()->runStatus)->toBe(RunStatus::Failed)
+        ->and($f->state()->messages[1]->text)->toBe(__('minepilot::chat.errors.step_not_queued'));
+});
+
+test('test_a_failed_report_delivery_ends_the_run', function () {
+    $f = F::make();
+    $state = $f->chat()->conversation($f->user, $f->server);
+    $f->store()->update($f->user->id, $f->server->id, fn ($s) => $s->runStatus = RunStatus::Running);
+
+    (new FinishSubagentsJob($f->user->id, $f->server->id, $state->id, $state->runId, 't', []))->failed(new RuntimeException('x'));
+
+    expect($f->state()->runStatus)->toBe(RunStatus::Failed);
 });

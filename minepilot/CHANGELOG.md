@@ -53,6 +53,8 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
   200,000 bytes of one attachment are sent (`attachment_text_max_bytes`).
 - CurseForge: Quilt servers also find Fabric mods, and files named like `[1.20.1] Mod.jar` are no longer skipped.
 - "Sign in with ChatGPT" works when the panel's clock is a few seconds slow.
+- A chat no longer stays on "running" when the queue is not available or a background job fails, and it keeps
+  refreshing after a plan has finished.
 - Add-ons of an installed plugin are no longer reported as "already installed".
 - A plan whose background job died no longer blocks later plans and rollbacks, and its result reaches the chat's owner
   even when the chat is gone.

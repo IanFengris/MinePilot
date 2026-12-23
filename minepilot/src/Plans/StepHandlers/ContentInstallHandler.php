@@ -190,7 +190,7 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
         }
 
         try {
-            $content = $this->gateway->readFile($server, $path, (int) config('minepilot.content_hash_max_bytes'));
+            $content = $this->gateway->readFile($server, $path, (int) config($expected === null ? 'minepilot.max_file_read_bytes' : 'minepilot.content_hash_max_bytes'));
         } catch (FileTooLarge) {
             return $expected === null ? true : null; // far too big for an error page
         }

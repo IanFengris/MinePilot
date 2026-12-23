@@ -239,6 +239,10 @@ test('test_secrets_in_key_files_scripts_and_old_forge_configs_are_hidden', funct
     ['start.ps1', "\$password = \"hunter2\"\n\$env:RCON_PASSWORD=\"hunter2\"\n"],
 ]);
 
+test('test_a_long_list_value_does_not_hide_the_whole_file', function () {
+    expect(redactor()->redactFile('a.yml', '- motd='.str_repeat(' ', 5000)."x\n"))->toEndWith("x\n");
+});
+
 test('test_forge_type_prefixes_do_not_hide_ordinary_settings', function () {
     $text = "general {\n    B:enabled=true\n    S:motd=Hello\n}\n";
 

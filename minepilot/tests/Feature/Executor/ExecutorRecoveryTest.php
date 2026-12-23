@@ -21,7 +21,7 @@ test('test_failed_job_marks_the_plan_failed_and_clears_the_run_status', function
     $fx->job()->failed(new RuntimeException('worker died'));
 
     expect($fx->planStatus())->toBe(PlanStatus::Failed)
-        ->and($fx->state()->runStatus)->toBe(RunStatus::Idle)
+        ->and($fx->state()->runStatus)->toBe(RunStatus::Running) // the agent was woken
         ->and($fx->state()->activity)->not->toBe([])
         ->and($fx->lastMessage())->toBe(__('minepilot::history.errors.unexpected'));
 });

@@ -33,13 +33,13 @@ final class CompatibilityChecker
 
         $manual = $version->manualDownloadRequired || $version->downloadUrl === '';
         if ($manual) {
-            $warnings[] = trans('minepilot::sources.warnings.manual_download');
+            $warnings[] = (string) trans('minepilot::sources.warnings.manual_download');
         } elseif (! $this->guard->isSafe($version->downloadUrl)) {
-            $warnings[] = trans('minepilot::sources.warnings.unsafe_download');
+            $warnings[] = (string) trans('minepilot::sources.warnings.unsafe_download');
             $ok = false;
         }
         if (! $version->trusted) {
-            $warnings[] = trans('minepilot::sources.warnings.untrusted');
+            $warnings[] = (string) trans('minepilot::sources.warnings.untrusted');
         }
 
         return new CompatibilityReport($ok, $warnings, $manual);
@@ -49,20 +49,20 @@ final class CompatibilityChecker
     private function loaderFits(ContentVersion $version, DetectedServer $server, array &$warnings): bool
     {
         if (! $server->isMinecraft()) {
-            $warnings[] = trans('minepilot::sources.warnings.software_unknown');
+            $warnings[] = (string) trans('minepilot::sources.warnings.software_unknown');
 
             return true;
         }
         $loaders = array_map('strtolower', $version->loaders);
         if ($loaders === []) {
-            $warnings[] = trans('minepilot::sources.warnings.loader_unknown');
+            $warnings[] = (string) trans('minepilot::sources.warnings.loader_unknown');
 
             return true;
         }
         if (array_intersect($loaders, LoaderMap::accepted($server->software)) !== []) {
             return true;
         }
-        $warnings[] = trans('minepilot::sources.warnings.loader_mismatch', [
+        $warnings[] = (string) trans('minepilot::sources.warnings.loader_mismatch', [
             'loaders' => implode(', ', $loaders),
             'software' => $server->software->label(),
         ]);
@@ -77,12 +77,12 @@ final class CompatibilityChecker
             return true; // proxies do not run a game version of their own
         }
         if ($server->mcVersion === null) {
-            $warnings[] = trans('minepilot::sources.warnings.server_version_unknown');
+            $warnings[] = (string) trans('minepilot::sources.warnings.server_version_unknown');
 
             return true;
         }
         if ($version->gameVersions === []) {
-            $warnings[] = trans('minepilot::sources.warnings.game_version_unknown');
+            $warnings[] = (string) trans('minepilot::sources.warnings.game_version_unknown');
 
             return true;
         }
@@ -91,7 +91,7 @@ final class CompatibilityChecker
                 return true;
             }
         }
-        $warnings[] = trans('minepilot::sources.warnings.game_version_mismatch', [
+        $warnings[] = (string) trans('minepilot::sources.warnings.game_version_mismatch', [
             'supported' => implode(', ', $version->gameVersions),
             'server' => $server->mcVersion,
         ]);
@@ -117,10 +117,10 @@ final class CompatibilityChecker
         $ok = true;
         foreach ($installed as $content) {
             if (strcasecmp($content->file, $version->fileName) === 0) {
-                $warnings[] = trans('minepilot::sources.warnings.duplicate_file', ['file' => $content->file]);
+                $warnings[] = (string) trans('minepilot::sources.warnings.duplicate_file', ['file' => $content->file]);
                 $ok = false;
             } elseif ($content->name !== '' && preg_match('/^'.preg_quote(strtolower($content->name), '/').'(?:[-_ .\d]|$)/', $stem) === 1) {
-                $warnings[] = trans('minepilot::sources.warnings.duplicate_name', ['name' => $content->name, 'file' => $content->file]);
+                $warnings[] = (string) trans('minepilot::sources.warnings.duplicate_name', ['name' => $content->name, 'file' => $content->file]);
                 $ok = false;
             }
         }

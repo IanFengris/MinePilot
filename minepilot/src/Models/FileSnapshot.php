@@ -17,7 +17,9 @@ use Database\Factories\FileSnapshotFactory;
  * Pointer to a pre-change copy of a file stored on the local disk.
  *
  * @property int $id
+ * @property string $path
  * @property string $disk_path
+ * @property string $sha256
  * @property bool $existed
  */
 class FileSnapshot extends Model

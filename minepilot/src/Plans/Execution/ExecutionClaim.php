@@ -63,7 +63,7 @@ final class ExecutionClaim
         return $state !== null && $request->matches($state) && ! $state->cancelRequested;
     }
 
-    private function approvedKey(ConversationState $state, ExecutionRequest $request): int|string|null
+    private function approvedKey(ConversationState $state, ExecutionRequest $request): ?string
     {
         if (! $request->matches($state)) {
             return null;

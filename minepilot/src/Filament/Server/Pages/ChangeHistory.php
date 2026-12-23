@@ -85,7 +85,7 @@ final class ChangeHistory extends Page implements HasActions, HasTable
             && app(AccessGuard::class)->can($user, $server, AiPermission::Use);
     }
 
-    public function getTitle(): string|Htmlable
+    public function getTitle(): string
     {
         return trans('minepilot::history.page.title');
     }
@@ -114,7 +114,7 @@ final class ChangeHistory extends Page implements HasActions, HasTable
                     ->formatStateUsing(fn (string $state, ChangeRecord $record): string => Str::limit($this->safeSummary($record), (int) config('minepilot.history_summary_chars'))),
                 TextColumn::make('status')->label(__('minepilot::history.columns.status'))->badge()
                     ->formatStateUsing(fn ($state): string => $state->label())
-                    ->color(fn ($state): string => match ($state) {
+                    ->color(fn (ChangeStatus $state): string => match ($state) {
                         ChangeStatus::Applied => 'success',
                         ChangeStatus::Failed => 'danger',
                         ChangeStatus::VerificationPending => 'warning',

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Database\Factories\ChangeRecordFactory;
 use MinePilot\Enums\ChangeStatus;
 use MinePilot\Enums\StepType;
@@ -23,8 +24,17 @@ use MinePilot\Enums\StepType;
  *
  * @property int $id
  * @property string $uuid
+ * @property int $server_id
+ * @property string $plan_hash
+ * @property int $step_index
  * @property ChangeStatus $status
  * @property StepType $step_type
+ * @property string|null $target_path
+ * @property string $summary
+ * @property string|null $backup_uuid
+ * @property string|null $after_sha256
+ * @property Carbon|null $created_at
+ * @property-read bool|null $snapshots_exists only when loaded with withExists('snapshots')
  */
 class ChangeRecord extends Model
 {

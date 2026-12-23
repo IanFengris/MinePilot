@@ -58,7 +58,7 @@ final class StepRunner
             $step->type,
             // SECURITY/consistency: the normalised path, the same spelling FileSnapshot.path uses (S11).
             $paths === [] ? null : $this->guard->assertAllowed($paths[array_key_last($paths)]),
-            $step->preview?->summary ?? $step->reason,
+            $step->preview->summary ?? $step->reason,
             $request->executionId,
             $request->conversationId,
         );
@@ -102,7 +102,7 @@ final class StepRunner
             throw new StepFailed($outcome->message);
         }
 
-        if ($handler instanceof ReportsTargetPath && $outcome->success) {
+        if ($handler instanceof ReportsTargetPath) {
             $this->records->setTarget($record, $handler->targetPath($step, $outcome));
         }
 

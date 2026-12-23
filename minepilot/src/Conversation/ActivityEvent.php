@@ -62,7 +62,7 @@ final readonly class ActivityEvent
     {
         return $this->endedAt === null
             ? null
-            : (int) round($this->startedAt->floatDiffInSeconds($this->endedAt, true) * 1000);
+            : (int) round($this->startedAt->diffInMilliseconds($this->endedAt, true));
     }
 
     /** @return array<string, mixed> */

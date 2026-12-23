@@ -70,7 +70,7 @@ final class SecretRedactor
         return $this->rules->placeholder('redaction-failed');
     }
 
-    /** @param array<string, string> $match named groups pre (optional), key, sep, value */
+    /** @param array<array-key, string> $match named groups pre (optional), key, sep, value */
     private function redactMatch(array $match, bool $quoted): string
     {
         $label = trim($match['key'], " \t\"'");

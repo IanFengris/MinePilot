@@ -15,7 +15,7 @@ from pathlib import Path
 
 PLUGIN_DIR = Path(__file__).resolve().parents[2] / "minepilot"
 SKIP_DIRS = {"tests", "vendor", "node_modules", "docs/reviews"}
-SKIP_FILES = {"pint.json", "phpstan.neon", "update.json"}
+SKIP_FILES = {"pint.json", "phpstan.neon", "phpstan-bootstrap.php", "update.json"}
 
 
 def included(relative: Path) -> bool:

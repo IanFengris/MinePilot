@@ -85,14 +85,18 @@ final class ActivityTree
             $agentId,
             $label,
             $depth,
-            $own?->status ?? $this->status($events),
+            $own->status ?? $this->status($events),
             $own !== null ? $own->durationMs() : $this->duration($events),
             count($events),
             $failed,
         );
     }
 
-    /** The subagent's own lifecycle event (type Subagent), if the agent has one. @param list<ActivityEvent> $events */
+    /**
+     * The subagent's own lifecycle event (type Subagent), if the agent has one.
+     *
+     * @param  list<ActivityEvent>  $events
+     */
     private function ownEvent(string $agentId, array $events): ?ActivityEvent
     {
         foreach ($events as $event) {
@@ -124,7 +128,11 @@ final class ActivityTree
         return ActivityStatus::Completed;
     }
 
-    /** Null while something still runs or when there are no events. @param list<ActivityEvent> $events */
+    /**
+     * Null while something still runs or when there are no events.
+     *
+     * @param  list<ActivityEvent>  $events
+     */
     private function duration(array $events): ?int
     {
         if ($events === [] || $this->status($events) === ActivityStatus::Running) {

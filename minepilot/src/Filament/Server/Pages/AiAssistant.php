@@ -13,7 +13,6 @@ use App\Traits\Filament\BlockAccessInConflict;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
-use Illuminate\Contracts\Support\Htmlable;
 use MinePilot\Access\AccessGuard;
 use MinePilot\Conversation\StatusReader;
 use MinePilot\Enums\AiPermission;
@@ -63,7 +62,7 @@ final class AiAssistant extends Page
         return app(AccessGuard::class)->can($user, $server, AiPermission::Use);
     }
 
-    public function getTitle(): string|Htmlable
+    public function getTitle(): string
     {
         return trans('minepilot::chat.page.title');
     }
@@ -92,7 +91,7 @@ final class AiAssistant extends Page
         };
     }
 
-    public static function getNavigationBadgeColor(): string|array|null
+    public static function getNavigationBadgeColor(): string
     {
         return self::currentRunStatus() === RunStatus::WaitingForUser ? 'warning' : 'gray';
     }

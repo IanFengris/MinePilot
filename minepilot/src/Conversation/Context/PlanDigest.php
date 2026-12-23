@@ -42,7 +42,7 @@ final class PlanDigest
             'index' => $step->index + 1,
             'type' => $step->type->label(),
             'reason' => $this->safe($step->reason),
-            'summary' => $this->safe($step->preview?->summary ?? ''),
+            'summary' => $this->safe($step->preview->summary ?? ''),
         ]);
     }
 

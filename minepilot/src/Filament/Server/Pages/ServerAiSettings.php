@@ -20,7 +20,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
-use Illuminate\Contracts\Support\Htmlable;
 use MinePilot\Access\AccessGuard;
 use MinePilot\Backups\RetentionService;
 use MinePilot\Exceptions\AccessDenied;
@@ -28,6 +27,8 @@ use MinePilot\Exceptions\AccessDenied;
 /**
  * Per-server backup and rollback settings, for the server owner only. Owners tune retention, storage and
  * extra backups; there is deliberately no field that disables file snapshots.
+ *
+ * @property-read Schema $form
  */
 final class ServerAiSettings extends Page implements HasSchemas
 {
@@ -72,7 +73,7 @@ final class ServerAiSettings extends Page implements HasSchemas
             && app(AccessGuard::class)->isMinecraft($server);
     }
 
-    public function getTitle(): string|Htmlable
+    public function getTitle(): string
     {
         return trans('minepilot::history.page.settings_title');
     }

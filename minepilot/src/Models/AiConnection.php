@@ -24,6 +24,9 @@ use MinePilot\Enums\ProviderType;
  * @property ProviderType $provider
  * @property AuthType $auth_type
  * @property array<string, mixed> $credentials
+ * @property string|null $base_url
+ * @property string|null $default_model
+ * @property bool $is_default
  */
 class AiConnection extends Model
 {

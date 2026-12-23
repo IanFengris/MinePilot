@@ -111,7 +111,7 @@ final class ToolRunner
         ) : [];
 
         $stopped = false;
-        $saved = $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $events, $message, $pending, $result, $skipped, &$stopped): void {
+        $saved = $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $events, $message, $pending, $skipped, &$stopped): void {
             foreach ($events as $event) {
                 $saved->activity[] = $event;
             }

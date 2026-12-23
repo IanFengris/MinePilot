@@ -53,7 +53,7 @@ final class PlanService
 
         $this->checker->assertDistinctPaths($parsed->steps);
         // Cheap early refusal, before any file is read for a preview; checked again inside the lock below.
-        $known = $this->store->get($user->id, $server->id)?->exclusions ?? [];
+        $known = $this->store->get($user->id, $server->id)->exclusions ?? [];
         $this->checker->assertNotExcluded($parsed->steps, Exclusions::merge($known, $parsed->exclusions));
 
         $steps = [];

@@ -36,15 +36,15 @@ final class StaticModelCatalog
     public function resolve(ProviderType $provider, string $id, ?string $label = null): ModelInfo
     {
         $known = $this->find($provider, $id);
-        $label = $label !== null && $label !== '' ? $label : ($known?->label ?? $id);
+        $label = $label !== null && $label !== '' ? $label : ($known->label ?? $id);
 
         return new ModelInfo(
             $id,
             $label,
-            $known?->tier ?? ModelTier::Standard,
-            $known?->contextWindow ?? self::DEFAULT_CONTEXT_WINDOW,
-            $known?->supportsImages ?? false,
-            $known?->supportsTools ?? true,
+            $known->tier ?? ModelTier::Standard,
+            $known->contextWindow ?? self::DEFAULT_CONTEXT_WINDOW,
+            $known->supportsImages ?? false,
+            $known->supportsTools ?? true,
         );
     }
 

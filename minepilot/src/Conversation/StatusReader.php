@@ -23,7 +23,7 @@ final class StatusReader
     /** Idle when no conversation exists. A cancelling run still counts as running (a job may still write). */
     public function statusFor(int $userId, int $serverId): RunStatus
     {
-        $status = $this->store->get($userId, $serverId)?->runStatus ?? RunStatus::Idle;
+        $status = $this->store->get($userId, $serverId)->runStatus ?? RunStatus::Idle;
 
         return $status === RunStatus::Cancelling ? RunStatus::Running : $status;
     }

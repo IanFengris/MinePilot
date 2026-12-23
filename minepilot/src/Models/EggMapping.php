@@ -22,6 +22,7 @@ use MinePilot\Enums\ServerSoftware;
  * @property ServerSoftware $software
  * @property Edition $edition
  * @property bool $enabled
+ * @property bool $detected_automatically
  */
 class EggMapping extends Model
 {

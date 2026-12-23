@@ -31,7 +31,6 @@ final class IpRanges
     private const MAPPED_PREFIX_HEX = '00000000000000000000ffff';
     private const NAT64_PREFIX_HEX = '0064ff9b0000000000000000';
     private const SIX_TO_FOUR_PREFIX_HEX = '2002';
-    private const V6_BYTES = 16;
     private const V4_BYTES = 4;
 
     private function __construct()

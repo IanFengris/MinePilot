@@ -222,7 +222,7 @@ final class AttachmentService
 
     private function isSent(User $user, Server $server, string $attachmentId): bool
     {
-        foreach ($this->conversations->get($user->id, $server->id)?->messages ?? [] as $message) {
+        foreach ($this->conversations->get($user->id, $server->id)->messages ?? [] as $message) {
             if (in_array($attachmentId, $message->attachmentIds, true)) {
                 return true;
             }

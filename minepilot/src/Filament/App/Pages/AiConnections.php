@@ -14,7 +14,6 @@ use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
-use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Locked;
 use MinePilot\Connections\ConnectionCard;
 use MinePilot\Connections\ConnectionService;
@@ -57,7 +56,7 @@ final class AiConnections extends Page implements HasActions
         $this->actions = $actions;
     }
 
-    public function getTitle(): string|Htmlable
+    public function getTitle(): string
     {
         return trans('minepilot::connections.page.title');
     }

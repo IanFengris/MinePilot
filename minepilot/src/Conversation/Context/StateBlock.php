@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace MinePilot\Conversation\Context;
 
 use MinePilot\Conversation\ConversationState;
-use MinePilot\Conversation\ReadGrant;
 
 /**
  * The structured state block (plan 8.2 step 3): mode, exclusions, read grants and the open plan. It is
@@ -42,7 +41,6 @@ final class StateBlock
     {
         $paths = [];
         foreach ($state->readGrants as $grant) {
-            /** @var ReadGrant $grant */
             foreach ($grant->paths as $path) {
                 $paths[$path] = true;
             }

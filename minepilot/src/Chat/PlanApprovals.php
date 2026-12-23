@@ -55,7 +55,7 @@ final class PlanApprovals
     {
         // The user may have excluded a path after the plan was proposed.
         $current = $this->store->get($user->id, $server->id);
-        $this->checker->assertNotExcluded($current?->plans[$planId]?->steps ?? [], $current?->exclusions ?? []);
+        $this->checker->assertNotExcluded($current->plans[$planId]->steps ?? [], $current->exclusions ?? []);
 
         $plan = $this->approvals->approve($user, $server, $ref, $planId, $hash);
 

@@ -34,14 +34,14 @@ final class SubagentReportBuilder
         $reports = [];
         foreach ($agentIds as $agentId) {
             $event = $this->events->find($state, $this->events->eventId($token, $agentId));
-            $heading = $event?->title ?? $agentId;
-            $status = $event?->status ?? ActivityStatus::Failed;
+            $heading = $event->title ?? $agentId;
+            $status = $event->status ?? ActivityStatus::Failed;
 
             $reports[] = match ($status) {
                 ActivityStatus::Completed => new SubagentReport($agentId, $heading, $this->lastAnswer($state, $agentId), false),
                 ActivityStatus::Cancelled => new SubagentReport($agentId, $heading, __('minepilot::agents.report.stopped'), true),
                 default => new SubagentReport($agentId, $heading, __('minepilot::agents.report.failed', [
-                    'reason' => $event?->output ?? __('minepilot::agents.report.unfinished'),
+                    'reason' => $event->output ?? __('minepilot::agents.report.unfinished'),
                 ]), true),
             };
         }

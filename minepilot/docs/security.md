@@ -46,6 +46,8 @@ The AI cannot rewrite a file that contains a replaced value, because it would ov
 
 ## Known limits
 
+- Named entries below a secret key (`tokens:` with `discord: abc` under it) are only hidden when their own name looks
+  secret too.
 - Redaction is pattern based. It can miss secrets with unusual names or formats, and secrets in binary files.
 - A plan notices when a file it deletes, removes or unpacks changed after the preview. For a folder it notices only
   added, removed or renamed entries directly inside, not edits to files in it; the full backup covers those.

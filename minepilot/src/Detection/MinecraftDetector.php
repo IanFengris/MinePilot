@@ -54,8 +54,8 @@ final class MinecraftDetector
 
         // Outside the cache so a deleted mapping is recreated and an automatic Unknown one is upgraded.
         if ($server->egg_id !== null) {
-            // SECURITY: a mapping counts for every server of the egg, so one server's files alone never enable it.
-            $isMinecraft = $this->rules->isMinecraftEgg($this->metadata->facts($server));
+            // SECURITY: a mapping counts for every server of the egg, so one server's files or startup never enable it.
+            $isMinecraft = $this->rules->isMinecraftEgg($this->metadata->eggFacts($server));
             $this->mappings->createIfMissing((int) $server->egg_id, $isMinecraft ? $detected->software : ServerSoftware::Unknown);
         }
 

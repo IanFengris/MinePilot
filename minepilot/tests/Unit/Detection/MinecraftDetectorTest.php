@@ -163,6 +163,15 @@ test('test_files_of_one_server_never_enable_a_non_minecraft_egg', function (arra
     expect($store->mappings[2020]->enabled)->toBeFalse();
 })->with([[['config.yml', 'modules/ping.js']], [['spigot.yml']]]);
 
+test('test_the_startup_and_image_of_one_server_never_enable_a_non_minecraft_egg', function () {
+    $store = new InMemoryEggMappingStore();
+    $server = DetectionFixtures::server(2022, 'Generic Java')->forceFill(['startup' => 'java -jar paper.jar', 'image' => 'minecraft:latest']);
+
+    DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway(), $store)->detect($server, false);
+
+    expect($store->mappings[2022]->enabled)->toBeFalse();
+});
+
 test('test_a_new_egg_is_not_judged_by_the_cached_result_of_the_old_one', function () {
     $store = new InMemoryEggMappingStore();
     $detector = DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway(), $store);

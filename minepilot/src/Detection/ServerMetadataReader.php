@@ -22,6 +22,20 @@ final class ServerMetadataReader
     /** Values of those variables that mean "newest" and therefore are not a version. */
     private const NON_VERSION_VALUES = ['latest', 'release', 'snapshot', ''];
 
+    /** Facts of the egg alone, without anything a single server can override (its image and startup command). */
+    public function eggFacts(Server $server): EggFacts
+    {
+        $egg = $server->egg;
+
+        return new EggFacts(
+            $server->egg_id === null ? null : (int) $server->egg_id,
+            (string) ($egg->name ?? ''),
+            array_values(array_map('strval', (array) ($egg->tags ?? []))),
+            array_values(array_map('strval', (array) ($egg->docker_images ?? []))),
+            implode("\n", $egg->startup_commands ?? []),
+        );
+    }
+
     public function facts(Server $server): EggFacts
     {
         $egg = $server->egg;

@@ -18,6 +18,7 @@ return [
         'step' => 'Step',
         'path' => 'Path',
         'summary' => 'Summary',
+        'summary_unreadable' => '(cannot be decrypted)',
         'summary_generic' => ':step (details need permission to read files)',
         'status' => 'Status',
     ],

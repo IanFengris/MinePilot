@@ -9,11 +9,14 @@ namespace MinePilot\Models;
 
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
 use Database\Factories\ChangeRecordFactory;
 use MinePilot\Enums\ChangeStatus;
 use MinePilot\Enums\StepType;
@@ -54,6 +57,26 @@ class ChangeRecord extends Model
             'step_type' => StepType::class,
             'step_index' => 'integer',
         ];
+    }
+
+    /**
+     * Encrypted at rest: it can hold a console command or a path. Not an "encrypted" cast, because that throws
+     * after the APP_KEY was replaced and would break the whole history page.
+     *
+     * @return Attribute<string, string>
+     */
+    protected function summary(): Attribute
+    {
+        return Attribute::make(
+            get: static function (string $stored): string {
+                try {
+                    return Crypt::decryptString($stored);
+                } catch (DecryptException) {
+                    return __('minepilot::history.columns.summary_unreadable');
+                }
+            },
+            set: static fn (string $summary): string => Crypt::encryptString($summary),
+        );
     }
 
     protected static function newFactory(): ChangeRecordFactory

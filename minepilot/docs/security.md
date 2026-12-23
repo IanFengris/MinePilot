@@ -45,8 +45,8 @@ The AI cannot rewrite a file that contains a replaced value, because it would ov
 - **The panel** keeps encrypted AI credentials, change records, file snapshots and temporary attachments on its
   local disk, and conversations in its cache. Conversations, attachments and file snapshots are encrypted with the panel's
   `APP_KEY`, so they cannot be read from the cache or the disk alone. Keep a backup of
-  the `APP_KEY`: without it, old snapshots cannot be rolled back. Change records (paths, step summaries, users) are
-  stored readable in the panel's database.
+  the `APP_KEY`: without it, old snapshots cannot be rolled back. The step summaries of the change
+  history are encrypted too; its file paths, users and times are stored readable in the panel's database.
 
 ## Known limits
 

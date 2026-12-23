@@ -53,6 +53,7 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - Conversations, chat attachments and new file snapshots are encrypted with the panel's `APP_KEY`; without that key
   old snapshots cannot be rolled back. Encrypted snapshots take up to about 1.8 times their size on disk. Chats that are open during the update
   start again.
+- The step summaries of the change history (they can contain console commands) are encrypted, existing ones too.
 - Paths the user excluded are hidden from directory lists, file search and the console log.
 - A change whose diff is too long to show in full is refused instead of cut.
 - The AI can only open addresses the user pasted or MinePilot's own web search returned.

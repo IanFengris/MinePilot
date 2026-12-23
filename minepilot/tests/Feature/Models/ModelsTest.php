@@ -5,6 +5,8 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use MinePilot\Enums\ProviderType;
@@ -47,6 +49,33 @@ test('test_install_source_api_key_is_encrypted', function () {
 
     expect($raw)->not->toContain('cf-key-plain')
         ->and($source->fresh()->api_key)->toBe('cf-key-plain');
+});
+
+test('test_change_summary_is_encrypted_and_survives_a_replaced_key', function () {
+    $record = ChangeRecord::factory()->create(['summary' => 'Run "login hunter2"']);
+    $raw = (string) DB::table('minepilot_change_records')->where('id', $record->id)->value('summary');
+
+    expect($raw)->not->toContain('hunter2')->and($record->fresh()->summary)->toBe('Run "login hunter2"');
+
+    Crypt::swap(new Encrypter(str_repeat('k', 32), 'AES-256-CBC'));
+    expect($record->fresh()->summary)->toBe(__('minepilot::history.columns.summary_unreadable'));
+});
+
+test('test_existing_change_summaries_are_encrypted_once_and_can_be_reverted', function () {
+    $record = ChangeRecord::factory()->create();
+    $raw = fn (): string => (string) DB::table('minepilot_change_records')->where('id', $record->id)->value('summary');
+    DB::table('minepilot_change_records')->update(['summary' => 'old plain text']);
+    $migration = require dirname(__DIR__, 3).'/database/migrations/2026_01_01_000008_encrypt_summary_in_minepilot_change_records_table.php';
+
+    $migration->up();
+    $once = $raw();
+    $migration->up();
+
+    expect($once)->not->toContain('plain')->and($raw())->toBe($once)->and($record->fresh()->summary)->toBe('old plain text');
+
+    $migration->down();
+    expect($raw())->toBe('old plain text');
+    $migration->up();
 });
 
 test('test_connection_is_unique_per_user_and_provider', function () {

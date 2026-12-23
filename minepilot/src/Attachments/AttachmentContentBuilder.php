@@ -36,7 +36,7 @@ final class AttachmentContentBuilder
                 $attachment->id,
                 $attachment->name,
                 $attachment->kind,
-                text: $this->textOf($stored),
+                text: $this->textOf($stored, $model),
             ),
             AttachmentKind::Zip => new AttachmentContent(
                 $attachment->id,
@@ -72,13 +72,14 @@ final class AttachmentContentBuilder
     }
 
     /** Redacted FIRST, then cut, so a secret is never cut in half and left readable. */
-    private function textOf(StoredAttachment $stored): string
+    private function textOf(StoredAttachment $stored, ?ModelInfo $model): string
     {
         $raw = mb_scrub($this->store->contents($stored));
         $name = $stored->sourcePath ?? $stored->attachment->name;
         $redacted = $this->redactor->redactFile($name, $raw);
 
-        $limit = (int) config('minepilot.attachment_text_max_bytes');
+        // About 4 bytes per token: one attachment takes at most a quarter of a small model's window.
+        $limit = min((int) config('minepilot.attachment_text_max_bytes'), $model->contextWindow ?? PHP_INT_MAX);
         if (strlen($redacted) <= $limit) {
             return $redacted;
         }

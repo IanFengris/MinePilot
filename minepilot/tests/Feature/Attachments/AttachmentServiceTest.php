@@ -197,6 +197,18 @@ test('test_long_text_is_truncated_after_redaction', function () {
     expect((string) $service->forMessage($user, $server, [$log])[0]->text)->toEndWith('the crash');
 });
 
+test('test_a_small_model_gets_less_text_but_still_the_end_of_a_log', function () {
+    $user = attUser(7, attEverything());
+    $server = attServer();
+    $service = attService();
+    $id = $service->store($user, $server, attFile('latest.log', str_repeat("old line\n", 10000).'the crash'))->id;
+    $small = new ModelInfo('s', 's', ModelTier::Standard, 8000, false, true);
+
+    $text = (string) $service->forMessage($user, $server, [$id], $small)[0]->text;
+
+    expect($text)->toEndWith('the crash')->and(strlen($text))->toBeLessThan(8200);
+});
+
 test('test_images_are_sent_only_when_the_model_supports_images', function () {
     $user = attUser(7, attEverything());
     $server = attServer();

@@ -44,13 +44,13 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - The AI reviewer also works with models that think before they answer.
 - Ollama embedding models are no longer offered for chats.
 - A chat goes on after the AI provider was switched while a question or plan was waiting.
-- Spiget downloads work again (the old address ends at a bot check). A download without a checksum that is not a plugin
-  file is deleted instead of counted as installed.
+- Spiget downloads use Spiget's proxy address, because the old one ends at a bot check. Some of them can still fail.
+  A download without a checksum that is not a plugin file is deleted instead of counted as installed.
 - A plan whose exclusions do not fit into the list any more is refused instead of dropping some silently.
 - Plugin settings also reach the queue worker (it restarts after saving), so switching off private Ollama addresses
   takes effect at once. An Ollama server can be connected with an API key.
 - The AI sees the newest lines of a long server log instead of the oldest, also in an attached `.log` file. At most
-  200,000 bytes of one attachment are sent (`attachment_text_max_bytes`).
+  200,000 bytes of one attachment are sent (`attachment_text_max_bytes`), less for models with a small context window.
 - CurseForge: Quilt servers also find Fabric mods, and files named like `[1.20.1] Mod.jar` are no longer skipped.
 - "Sign in with ChatGPT" works when the panel's clock is a few seconds slow.
 - A chat no longer stays on "running" when the queue is not available or a background job fails, and it keeps

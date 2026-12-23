@@ -35,14 +35,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out Pelican Panel
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: pelican-dev/panel
           ref: ${{ env.PANEL_REF }}
           path: panel
 
       - name: Check out MinePilot
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           path: repository
 
@@ -94,14 +94,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out Pelican Panel
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: pelican-dev/panel
           ref: ${{ env.PANEL_REF }}
           path: panel
 
       - name: Check out MinePilot
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           path: repository
 
@@ -130,7 +130,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out MinePilot
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Build the zip
         run: python3 .github/scripts/package_release.py dist

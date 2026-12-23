@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Tools\Server;
 
+use MinePilot\Detection\Dto\InstalledContent;
 use MinePilot\Detection\InstalledContentScanner;
 use MinePilot\Tools\ReadOnlyTool;
 use MinePilot\Tools\ToolContext;
@@ -51,8 +52,11 @@ final class ListInstalledContentTool extends ReadOnlyTool
             return $this->support->error(__('minepilot::tools.list_installed_content.no_access'));
         }
 
-        return $this->support->result(
-            $this->formatter->format($this->scanner->scan($context->server, true)),
-        );
+        $installed = array_values(array_filter(
+            $this->scanner->scan($context->server, true),
+            fn (InstalledContent $item): bool => $this->reads->isVisible($context, $item->file),
+        ));
+
+        return $this->support->result($this->formatter->format($installed));
     }
 }

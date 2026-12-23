@@ -84,8 +84,16 @@ final class FakeServerGateway implements ServerGateway
         return $this;
     }
 
+    /** Makes every read or delete fail, like a node that stopped answering. */
+    public bool $failReads = false;
+
+    public bool $failDeletes = false;
+
     public function readFile(Server $s, string $path, ?int $maxBytes = null): string
     {
+        if ($this->failReads) {
+            throw new GatewayFailure('daemon_error');
+        }
         $this->readLimits[$this->norm($path)] = $maxBytes;
 
         return $this->files[$this->norm($path)] ?? throw new RuntimeException('File not found: '.$path);
@@ -167,6 +175,9 @@ final class FakeServerGateway implements ServerGateway
 
     public function deleteFiles(Server $s, string $root, array $names): void
     {
+        if ($this->failDeletes) {
+            throw new GatewayFailure('daemon_error');
+        }
         foreach ($names as $name) {
             $this->writeLog[] = 'deleteFiles:'.$name;
             $target = $this->join($root, $name);

@@ -50,3 +50,9 @@ test('test_below_finds_exclusions_inside_a_folder', function () {
         ->and(Exclusions::below('plugins', ['*.yml'], true))->toBeTrue()
         ->and(Exclusions::below('plugins', ['*.yml'], false))->toBeFalse();
 });
+
+test('test_a_full_container_path_excludes_like_a_relative_one', function () {
+    expect(Exclusions::matches('plugins/X/a.yml', ['/home/container/plugins/X']))->toBeTrue()
+        ->and(Exclusions::matches('plugins/Y/a.yml', ['/home/container/plugins/X']))->toBeFalse()
+        ->and(Exclusions::below('plugins', ['/home/container/plugins/X'], false))->toBeTrue();
+});

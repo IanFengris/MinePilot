@@ -91,6 +91,7 @@ return [
         'content_file_type' => 'This file type cannot be installed here: PocketMine-MP takes .phar plugins, other servers take .jar files.',
         'content_exists' => 'A file with that name is already installed.',
         'content_hash_mismatch' => 'The downloaded file does not match the source checksum and was deleted.',
+        'content_unchecked' => 'The downloaded file is not verified and could not be removed. Delete :path yourself.',
         'same_path_twice' => 'The path ":path" is used by more than one step. Merge them into one step.',
         'content_changed' => 'The download changed since the plan was proposed. Ask for a new plan.',
         'content_path' => 'Only a file directly inside plugins/ or mods/ can be removed.',

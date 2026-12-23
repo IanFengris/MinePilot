@@ -10,6 +10,7 @@ use MinePilot\Enums\StepType;
 use MinePilot\Plans\Exceptions\InvalidPlan;
 use MinePilot\Plans\BackupStepInserter;
 use MinePilot\Plans\PlanStep;
+use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Plans\ResolvedContent;
 use MinePilot\Plans\StepHandlerRegistry;
 use MinePilot\Server\Dto\ServerResources;
@@ -244,3 +245,16 @@ test('test_content_install_reads_the_download_back_with_the_hash_cap', function 
 
     expect($ok)->toBeTrue()->and($f->gateway->readLimits['plugins/WE.jar'])->toBe((int) config('minepilot.content_hash_max_bytes'));
 });
+
+test('test_content_install_removes_a_download_it_cannot_check', function (bool $failDeletes) {
+    $f = F::make();
+    $f->resolver->result = new ResolvedContent(contentVersion(), 'plugins', true, []);
+    $handler = app(StepHandlerRegistry::class)->get(StepType::ContentInstall);
+    $step = new PlanStep(0, StepType::ContentInstall, ['source' => 'modrinth', 'project_id' => 'p', 'version_id' => 'v1'], 'r');
+    $step = $step->withPreview($handler->preview($step, $f->server));
+    $f->gateway->failReads = true;
+    $f->gateway->failDeletes = $failDeletes;
+
+    expect(fn () => $handler->execute($step, $f->server))->toThrow($failDeletes ? InvalidPlan::class : GatewayFailure::class)
+        ->and($f->gateway->deleted)->toBe($failDeletes ? [] : ['plugins/WorldEdit.jar']);
+})->with([false, true]);

@@ -89,7 +89,18 @@ final class OllamaAdapter implements ProviderAdapter
             throw new ProviderError(ProviderError::KIND_BAD_REQUEST, 'Ollama base URL is not allowed');
         }
 
-        $request = $this->deps->http->request($this->apiKey === '' ? [] : ['Authorization' => 'Bearer '.$this->apiKey], false);
+        $max = (int) config('minepilot.ollama_max_response_bytes');
+        // SECURITY: the server is user supplied, so a huge answer is cut off before it fills the worker. Compressed
+        // answers are not asked for or unpacked, or a small download could still grow without limit.
+        $request = $this->deps->http->request($this->apiKey === '' ? [] : ['Authorization' => 'Bearer '.$this->apiKey], false)
+            ->withOptions([
+                'decode_content' => false,
+                'progress' => static function (mixed $total = 0, mixed $now = 0) use ($max): void {
+                    if ((int) $total > $max || (int) $now > $max) {
+                        throw new ProviderError(ProviderError::KIND_BAD_REQUEST, 'Ollama response too large');
+                    }
+                },
+            ]);
         if ($allowPrivate) {
             return $request;
         }

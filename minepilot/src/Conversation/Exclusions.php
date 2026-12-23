@@ -174,6 +174,11 @@ final class Exclusions
     {
         $path = str_replace('\\', '/', trim($path));
         $path = (string) preg_replace('#/+#', '/', $path);
+        // SECURITY: "/home/container/plugins/X" means "plugins/X"; kept as typed it would protect nothing.
+        $root = '/'.trim((string) config('minepilot.container_root'), '/').'/';
+        if (str_starts_with($path, $root)) {
+            $path = substr($path, strlen($root));
+        }
         while (str_starts_with($path, './')) {
             $path = substr($path, 2);
         }

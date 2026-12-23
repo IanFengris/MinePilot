@@ -42,6 +42,10 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - Software detection looks at the egg's startup commands when a server has no startup command of its own.
 
 ### Security
+- A folder excluded by its full path (`/home/container/plugins/X`) is protected like `plugins/X`.
+- The installed plugin and mod list and the server summary leave excluded files out.
+- A downloaded plugin that cannot be read back for its checksum is removed; if that fails too, you are told to delete it.
+- Answers from a user's Ollama server are limited to 10 MiB (`ollama_max_response_bytes`).
 - Path and URL guards, secret redaction, access checks at propose, approve and execute. See `docs/security.md`.
 - The plan card shows the project and the full download URL of an install.
 - Files, plugins and archives that changed after the plan was made are not deleted, removed or unpacked any more.

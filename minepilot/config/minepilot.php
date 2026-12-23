@@ -110,6 +110,9 @@ return [
     // Admin switch: "Sign in with ChatGPT" subscription login (plan section 7a, R4a).
     'chatgpt_plan_login' => (bool) env('MINEPILOT_CHATGPT_PLAN_LOGIN', true),
 
+    // Largest answer (bytes) accepted from a user's Ollama server (10 MiB).
+    'ollama_max_response_bytes' => 10485760,
+
     // Ports an Ollama base URL may use. Ignored (any port) when allow_private_ollama is on.
     'ollama_allowed_ports' => [80, 443, 8080, 8443, 11434],
 

@@ -54,6 +54,22 @@ final class OllamaAdapterTest extends AdapterTestCase
         $this->assertSame([], $sent->header('Authorization'));
     }
 
+    public function test_a_huge_answer_is_cut_off(): void
+    {
+        config()->set('minepilot.ollama_max_response_bytes', 100);
+        $options = [];
+        Http::fake(function ($request, array $sent) use (&$options) {
+            $options = $sent;
+
+            return Http::response(['message' => ['role' => 'assistant', 'content' => 'Hi'], 'done' => true]);
+        });
+        $this->adapter()->chat($this->chatRequest());
+
+        $this->assertFalse($options['decode_content']);
+        $options['progress'](0, 100);
+        $this->assertProviderError(ProviderError::KIND_BAD_REQUEST, fn () => $options['progress'](0, 101));
+    }
+
     public function test_maps_tool_calls_without_ids_and_sends_tool_names_back(): void
     {
         Http::fake([self::BASE.'/api/chat' => Http::response([

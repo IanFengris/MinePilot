@@ -13,6 +13,7 @@ use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\FileTooLarge;
+use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Plans\Contracts\ReportsTargetPath;
 use MinePilot\Plans\Contracts\StepHandler;
 use MinePilot\Plans\Contracts\StepOutcome;
@@ -130,9 +131,16 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
         $this->gateway->pullFromUrl($server, $resolved->version->downloadUrl, $resolved->directory, $resolved->version->fileName);
 
         // SECURITY: a download that does not match the source's hash is deleted again, not left in plugins/.
-        if ($this->hashMatches($server, $path, $resolved) === false) {
-            $this->discard($server, $path);
-            throw new InvalidPlan('content_hash_mismatch');
+        // A file that cannot be read back is unchecked, so it goes too.
+        try {
+            $matches = $this->hashMatches($server, $path, $resolved);
+        } catch (MinePilotException $e) {
+            throw $this->discard($server, $path) ? $e : new InvalidPlan('content_unchecked', ['path' => $path]);
+        }
+        if ($matches === false) {
+            throw $this->discard($server, $path)
+                ? new InvalidPlan('content_hash_mismatch')
+                : new InvalidPlan('content_unchecked', ['path' => $path]);
         }
 
         return new StepOutcome(true, null, $resolved->path());
@@ -185,12 +193,15 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
         return (string) preg_replace_callback('/[^\x21-\x7E]/', static fn (array $m): string => rawurlencode($m[0]), $value);
     }
 
-    private function discard(Server $server, string $path): void
+    /** @return bool false when the file is still there */
+    private function discard(Server $server, string $path): bool
     {
         try {
             $this->gateway->deleteFiles($server, $this->files->parent($path), [$this->files->name($path)]);
+
+            return true;
         } catch (\RuntimeException) {
-            // The step fails anyway; the history shows the mismatch.
+            return false;
         }
     }
 

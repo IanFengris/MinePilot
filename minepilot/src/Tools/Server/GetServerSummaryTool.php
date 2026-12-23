@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Tools\Server;
 
+use MinePilot\Detection\Dto\InstalledContent;
 use MinePilot\Detection\InstalledContentScanner;
 use MinePilot\Detection\MinecraftDetector;
 use MinePilot\Exceptions\MinePilotException;
@@ -60,7 +61,10 @@ final class GetServerSummaryTool extends ReadOnlyTool
         $lines = $this->summary->lines($context->server, $detected, $this->resources($context));
 
         if ($mayRead) {
-            $installed = $this->scanner->scan($context->server, true, $detected->software);
+            $installed = array_values(array_filter(
+                $this->scanner->scan($context->server, true, $detected->software),
+                fn (InstalledContent $item): bool => $this->reads->isVisible($context, $item->file),
+            ));
             $lines[] = __('minepilot::tools.summary.installed');
             $lines[] = $this->content->format($installed);
         }

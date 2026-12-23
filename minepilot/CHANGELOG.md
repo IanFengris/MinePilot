@@ -21,6 +21,11 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - PocketMine `.phar` plugins can be installed (from GitHub Releases or direct URLs).
 
 ### Fixed
+- The AI sees every tool result with Ollama and other providers that reuse call ids.
+- Switching from Gemini to another provider keeps an existing chat usable.
+- A small compressed web page can no longer unpack to gigabytes on the panel's disk.
+- `**/name` exclusions also protect a file in the server's root folder.
+- A failed ChatGPT credential import no longer uses up the pasted refresh token when OpenAI's keys cannot be loaded.
 - A storage error while a plan is approved or rejected no longer blocks the chat.
 - A rename no longer overwrites a file that appeared under the new name after you approved the plan.
 - Stop pressed during the last step of a plan no longer lets the assistant carry on.

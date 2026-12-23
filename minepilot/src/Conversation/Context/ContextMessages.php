@@ -16,6 +16,7 @@ use MinePilot\Attachments\AttachmentService;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\MessageRole;
+use MinePilot\Enums\ProviderType;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Security\SecretRedactor;
 use MinePilot\Security\UntrustedContent;
@@ -47,6 +48,9 @@ final class ContextMessages
             $messages[] = $this->convert($message, $server, $user, $model, $preview);
         }
         $messages = $this->pairs->repair($messages);
+        if ($state->provider !== ProviderType::Gemini) {
+            $messages = array_map($this->withPortableIds(...), $messages);
+        }
 
         // The summary is in the system prompt. Some providers refuse a history that starts with the assistant.
         if ($isMain && $state->summary !== null && ($messages === [] || $messages[0]->role !== MessageRole::User)) {
@@ -65,6 +69,20 @@ final class ContextMessages
             MessageRole::Assistant => new Message(MessageRole::Assistant, $text, [], array_map($this->redactCall(...), $stored->toolCalls)),
             default => new Message($stored->role, $text, [], [], $stored->toolCallId),
         };
+    }
+
+    /** Gemini ids carry a long signature; Anthropic and OpenAI refuse them after the user switched the provider. */
+    private function withPortableIds(Message $message): Message
+    {
+        $portable = static fn (string $id): string => preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id) === 1 ? $id : 'call_'.substr(hash('sha256', $id), 0, 32);
+
+        return new Message(
+            $message->role,
+            $message->text,
+            $message->images,
+            array_map(static fn (ToolCall $call): ToolCall => new ToolCall($portable($call->id), $call->name, $call->arguments), $message->toolCalls),
+            $message->toolCallId === null ? null : $portable($message->toolCallId),
+        );
     }
 
     private function userMessage(StoredMessage $stored, string $text, Server $server, User $user, ?ModelInfo $model, bool $preview): Message

@@ -26,6 +26,7 @@ final class PinnedRequestOptionsTest extends TestCase
             ->and($options)->not->toHaveKey('stream')
             ->and($options['timeout'])->toBe(7)
             ->and($options['verify'])->toBeTrue()
+            ->and($options['decode_content'])->toBeFalse()
             ->and($options['curl'][CURLOPT_PROXY])->toBe('')
             ->and($options['curl'][CURLOPT_PROTOCOLS])->toBe(CURLPROTO_HTTP | CURLPROTO_HTTPS);
     }

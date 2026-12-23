@@ -147,7 +147,10 @@ final class Exclusions
         $length = strlen($pattern);
         for ($i = 0; $i < $length; $i++) {
             $char = $pattern[$i];
-            if ($char === '*' && ($pattern[$i + 1] ?? '') === '*') {
+            if (substr($pattern, $i, 3) === '**/') {
+                $regex .= '(?:.*/)?'; // also no folder at all: "**/secret.yml" covers "secret.yml"
+                $i += 2;
+            } elseif ($char === '*' && ($pattern[$i + 1] ?? '') === '*') {
                 $regex .= '.*';
                 $i++;
             } elseif ($char === '*') {

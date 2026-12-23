@@ -11,6 +11,7 @@ use App\Models\Server;
 use App\Models\User;
 use Illuminate\Support\Str;
 use MinePilot\Ai\Dto\ChatResponse;
+use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\AgentRole;
@@ -39,27 +40,28 @@ final class ResponseApplier
     /** @throws StaleAgentRun */
     public function apply(RunRef $ref, User $user, Server $server, AgentRole $role, ChatResponse $response): StepOutcome
     {
-        $message = new StoredMessage(
-            (string) Str::uuid(),
-            MessageRole::Assistant,
-            $this->redactor->redactText($response->text),
-            $this->clock->now(),
-            $response->toolCalls,
-            null,
-            $ref->agentId,
-            $response->usage,
-            [],
-            $response->citations,
-        );
-
+        $calls = [];
         $stopped = false;
-        $this->guard->mutate($ref, function (ConversationState $state) use ($ref, $response, $message, &$stopped): void {
+        $this->guard->mutate($ref, function (ConversationState $state) use ($ref, $response, &$calls, &$stopped): void {
             $state->addUsage($ref->agentId, $response->usage);
             if ($state->cancelRequested) {
                 $stopped = true;
 
                 return;
             }
+            $calls = $this->withUniqueIds($state, $ref, $response->toolCalls);
+            $message = new StoredMessage(
+                (string) Str::uuid(),
+                MessageRole::Assistant,
+                $this->redactor->redactText($response->text),
+                $this->clock->now(),
+                $calls,
+                null,
+                $ref->agentId,
+                $response->usage,
+                [],
+                $response->citations,
+            );
             if ($message->text !== '' || $message->toolCalls !== []) {
                 $this->transcript->append($state, $message);
             }
@@ -72,8 +74,36 @@ final class ResponseApplier
         }
 
         return $response->hasToolCalls()
-            ? $this->tools->runAll($ref, $user, $server, $role, $response->toolCalls)
+            ? $this->tools->runAll($ref, $user, $server, $role, $calls)
             : $this->finish($ref, $user);
+    }
+
+    /**
+     * Ollama and some OpenRouter models number their calls from 0 in every answer. A result is matched to its call
+     * by id within the whole history, so a repeated id would make the new result look already delivered.
+     *
+     * @param  list<ToolCall>  $calls
+     * @return list<ToolCall>
+     */
+    private function withUniqueIds(ConversationState $state, RunRef $ref, array $calls): array
+    {
+        $used = [];
+        foreach ($this->transcript->of($state, $ref->agentId) as $message) {
+            foreach ($message->toolCalls as $call) {
+                $used[$call->id] = true;
+            }
+        }
+
+        $unique = [];
+        foreach ($calls as $call) {
+            if ($call->id === '' || isset($used[$call->id])) {
+                $call = new ToolCall(Str::random(12).$call->id, $call->name, $call->arguments); // a prefix keeps Gemini's "|signature"
+            }
+            $used[$call->id] = true;
+            $unique[] = $call;
+        }
+
+        return $unique;
     }
 
     private function finish(RunRef $ref, User $user): StepOutcome

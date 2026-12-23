@@ -214,3 +214,17 @@ test('test_an_orchestrator_step_with_old_ids_does_nothing', function () {
 
     expect($outcome)->toBe(StepOutcome::Stopped)->and($f->adapter->requests)->toBe([]);
 });
+
+test('test_repeated_tool_call_ids_do_not_lose_the_second_result', function () {
+    $f = F::make(); // Ollama numbers its calls from 0 in every answer
+    foreach (['old', 'new'] as $text) {
+        $f->adapter->queueToolCall('request_read_access', ['wrong' => true], id: 'ollama_call_0');
+        $f->adapter->queueText($text);
+        $f->chat()->sendMessage($f->user, $f->server, $text);
+    }
+
+    $results = array_values(array_filter($f->state()->messages, fn ($m) => $m->role === MessageRole::Tool));
+    expect($results)->toHaveCount(2)
+        ->and($results[0]->toolCallId)->not->toBe($results[1]->toolCallId)
+        ->and($f->state()->messages[5]->toolCalls[0]->id)->toBe($results[1]->toolCallId);
+});

@@ -271,7 +271,8 @@ final class ChatGptPlanConnectorTest extends FeatureTestCase
         $this->assertSame('oaiapp_local', $connection->credentials['client_id']);
         $this->assertSame('new-refresh', $connection->credentials['refresh_token']);
         $this->assertSame('me@example.com', $connection->credentials['email']); // from the VERIFIED refreshed id token
-        $form = Http::recorded()[0][0]->data();
+        $requests = Http::recorded(); // the keys come first: the refresh uses up the pasted token
+        $form = $requests[count($requests) - 1][0]->data();
         $this->assertSame(['refresh_token', 'oaiapp_local', 'old-refresh'], [$form['grant_type'], $form['client_id'], $form['refresh_token']]);
     }
 

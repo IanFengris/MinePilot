@@ -49,6 +49,7 @@ final class PinnedRequestOptions
             'timeout' => $timeoutSeconds,
             'connect_timeout' => $timeoutSeconds,
             'verify' => true,
+            'decode_content' => false, // the limit below counts bytes on the wire; a small gzip body could unpack to gigabytes
             'curl' => $curl,
             'on_stats' => fn (TransferStats $stats) => $this->assertConnectedTo($target, $stats),
         ];

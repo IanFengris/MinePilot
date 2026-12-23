@@ -56,3 +56,10 @@ test('test_a_full_container_path_excludes_like_a_relative_one', function () {
         ->and(Exclusions::matches('plugins/Y/a.yml', ['/home/container/plugins/X']))->toBeFalse()
         ->and(Exclusions::below('plugins', ['/home/container/plugins/X'], false))->toBeTrue();
 });
+
+test('test_a_leading_double_star_also_covers_the_server_root', function () {
+    expect(Exclusions::matches('secret.yml', ['**/secret.yml']))->toBeTrue()
+        ->and(Exclusions::matches('a/b/secret.yml', ['**/secret.yml']))->toBeTrue()
+        ->and(Exclusions::matches('config/secret.yml', ['config/**/secret.yml']))->toBeTrue()
+        ->and(Exclusions::matches('mysecret.yml', ['**/secret.yml']))->toBeFalse();
+});

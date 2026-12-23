@@ -13,6 +13,7 @@ use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\PlanStatus;
+use MinePilot\Enums\ProviderType;
 use MinePilot\Enums\RiskLevel;
 use MinePilot\Enums\StepType;
 use MinePilot\Plans\Contracts\StepPreview;
@@ -157,4 +158,25 @@ test('test_a_run_that_was_interrupted_still_produces_a_valid_message_list', func
     $messages = app(ContextBuilder::class)->build($state, $f->server, $f->user)->messages;
 
     expect($messages)->toHaveCount(3)->and($messages[2]->toolCallId)->toBe('c1');
+});
+
+test('test_gemini_call_ids_are_shortened_only_for_other_providers', function () {
+    $f = F::make();
+    $state = ctxState($f);
+    $id = 'gemini_call_0|'.str_repeat('a+/=', 100);
+    $state->messages = [
+        ctxMessage(MessageRole::User, 'q'),
+        ctxMessage(MessageRole::Assistant, '', [new ToolCall($id, 'read_file', [])]),
+        ctxMessage(MessageRole::Tool, 'out', callId: $id),
+    ];
+    $ids = function (ProviderType $provider) use ($f, $state): array {
+        $state->provider = $provider;
+        $messages = app(ContextBuilder::class)->build($state, $f->server, $f->user)->messages;
+
+        return [$messages[1]->toolCalls[0]->id, $messages[2]->toolCallId];
+    };
+
+    expect($ids(ProviderType::Gemini))->toBe([$id, $id]);
+    [$call, $result] = $ids(ProviderType::Anthropic);
+    expect($call)->toBe($result)->toMatch('/^[a-zA-Z0-9_-]{1,64}$/');
 });

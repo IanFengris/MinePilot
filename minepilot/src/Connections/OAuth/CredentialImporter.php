@@ -45,6 +45,7 @@ final class CredentialImporter
 
         // Refreshing proves the pair is valid and gives this server its own rotated tokens, as OpenAI's
         // self-hosted guide intends ("the VM handles later refreshes").
+        $keys = $this->discovery->jwks(); // before the refresh, which uses up the pasted token
         try {
             $tokens = $this->client->refresh($clientId, $refresh);
         } catch (OAuthFailure) {
@@ -54,7 +55,7 @@ final class CredentialImporter
             throw new OAuthFailure(OAuthFailure::REASON_SCOPE_MISSING);
         }
 
-        $identity = $tokens->idToken === null ? null : $this->verifier->verifyWithoutNonce($tokens->idToken, $this->discovery->jwks(), $clientId);
+        $identity = $tokens->idToken === null ? null : $this->verifier->verifyWithoutNonce($tokens->idToken, $keys, $clientId);
 
         return new OAuthCredentials(
             $clientId,

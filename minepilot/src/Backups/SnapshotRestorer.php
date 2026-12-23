@@ -48,8 +48,13 @@ final class SnapshotRestorer
         }
 
         foreach ($snapshots as $snapshot) {
-            if ($snapshot->existed && ! $this->store->exists($snapshot->disk_path)) {
-                throw new RollbackFailed('snapshot_expired');
+            if (! $snapshot->existed) {
+                continue;
+            }
+            $content = $this->store->get($snapshot->disk_path) ?? throw new RollbackFailed('snapshot_expired');
+            // Checked before anything is written: a damaged copy must never replace a working file.
+            if (hash('sha256', $content) !== $snapshot->sha256) {
+                throw new RollbackFailed('snapshot_damaged');
             }
         }
     }

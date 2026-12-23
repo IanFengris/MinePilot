@@ -26,6 +26,7 @@ use MinePilot\Plans\Execution\ExecutionRequest;
 use MinePilot\Plans\Plan;
 use MinePilot\Plans\PlanExecutor;
 use MinePilot\Plans\PlanStep;
+use MinePilot\Plans\StepHandlerRegistry;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Tests\Fakes\FakeServerGateway;
 use MinePilot\Tests\Fakes\RecordingResumesAgent;
@@ -97,6 +98,14 @@ final class ExecutorFixture
         );
 
         return $this;
+    }
+
+    /** The step as it is stored in a real plan: with the preview and base hash of the server's current state. */
+    public function previewed(StepType $type, array $params): PlanStep
+    {
+        $step = new PlanStep(0, $type, $params, 'r', RiskLevel::Low);
+
+        return $step->withPreview(app(StepHandlerRegistry::class)->get($type)->preview($step, $this->server));
     }
 
     public static function writeStep(int $index, string $path, string $content, ?string $oldContent): PlanStep

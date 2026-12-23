@@ -21,11 +21,15 @@ use Database\Factories\FileSnapshotFactory;
  * @property string $disk_path
  * @property string $sha256
  * @property bool $existed
+ * @property string|null $after_sha256 sha256 a rollback left here, ABSENT when it left no file, null for other changes
  */
 class FileSnapshot extends Model
 {
     /** @use HasFactory<FileSnapshotFactory> */
     use HasFactory;
+
+    /** Value of after_sha256 when the file does not exist afterwards. */
+    public const ABSENT = '';
 
     protected $table = 'minepilot_file_snapshots';
 

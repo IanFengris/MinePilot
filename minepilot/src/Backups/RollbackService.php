@@ -19,6 +19,7 @@ use MinePilot\Exceptions\RollbackConflict;
 use MinePilot\Exceptions\RollbackFailed;
 use MinePilot\Exceptions\ServerInConflict;
 use MinePilot\Models\ChangeRecord;
+use MinePilot\Models\FileSnapshot;
 use MinePilot\Support\CacheKeys;
 use Illuminate\Support\Str;
 use Throwable;
@@ -119,6 +120,7 @@ final class RollbackService
             $paths = $change->snapshots()->pluck('path')->all();
             $this->backups->protect($server, $record, new BackupPlan(true, false, $paths));
             $after = $this->restorer->restore($server, $change);
+            $this->rememberResult($change, $record);
             $change->update(['status' => ChangeStatus::RolledBack]);
             $this->records->complete($record, ChangeStatus::Applied, $after, null);
         } catch (Throwable $e) {
@@ -127,6 +129,15 @@ final class RollbackService
         }
 
         return $record;
+    }
+
+    /** Stores what the rollback left at every path, so undoing it can tell newer edits from its own result. */
+    private function rememberResult(ChangeRecord $change, ChangeRecord $rollback): void
+    {
+        foreach ($change->snapshots()->get() as $restored) {
+            $rollback->snapshots()->where('path', $restored->path)
+                ->update(['after_sha256' => $restored->existed ? $restored->sha256 : FileSnapshot::ABSENT]);
+        }
     }
 
     /** Undoing may delete or recreate files, which needs more than the right to edit them. */
@@ -151,6 +162,7 @@ final class RollbackService
             $current = $this->restorer->currentSha($change->server, $snapshot->path);
 
             $conflict = match (true) {
+                $snapshot->after_sha256 !== null => ($current ?? FileSnapshot::ABSENT) !== $snapshot->after_sha256,
                 // The state MinePilot left behind is known exactly.
                 $snapshot->path === $change->target_path && $change->after_sha256 !== null => $current !== $change->after_sha256,
                 // Missing: restoring or removing it overwrites nothing.

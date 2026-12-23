@@ -52,6 +52,7 @@ return [
         'not_rollbackable' => 'This change cannot be rolled back (status: :status).',
         'no_snapshot' => 'No snapshot is available for this change (it may have been removed by the retention rules, or the step used a full backup). Full-backup restores are done on the Pelican backups page.',
         'snapshot_expired' => 'The snapshot of this change was removed by the retention rules.',
+        'snapshot_damaged' => 'The snapshot of this change is damaged, so nothing was rolled back.',
         'restore_mismatch' => 'The restored file does not match the snapshot, so the rollback was stopped.',
         'busy' => 'Another change is running on this server. Try again in a moment.',
         'step_failed' => 'Step failed: :detail',

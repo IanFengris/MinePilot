@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Enums\ServerState;
 use App\Models\Subuser;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 use MinePilot\Backups\RollbackService;
 use MinePilot\Enums\ChangeStatus;
 use MinePilot\Enums\RiskLevel;
@@ -168,8 +169,9 @@ test('test_an_unverified_write_needs_force_only_when_the_content_differs', funct
 /** Deletes a.txt and b.txt in one step through the real executor. */
 function appliedDelete(): array
 {
-    $fx = (new Fx())->approve([new PlanStep(0, StepType::FileDelete, ['paths' => ['a.txt', 'b.txt']], 'r', RiskLevel::Low)]);
+    $fx = new Fx();
     $fx->gateway->put('a.txt', 'A')->put('b.txt', 'B');
+    $fx->approve([$fx->previewed(StepType::FileDelete, ['paths' => ['a.txt', 'b.txt']])]);
     $fx->run();
 
     return [$fx, ChangeRecord::query()->firstOrFail()];
@@ -193,4 +195,28 @@ test('test_a_partially_pruned_multi_file_delete_is_refused', function () {
 
     expect(fn () => app(RollbackService::class)->rollbackChange($change, $fx->user, true))->toThrow(RollbackFailed::class);
     expect($fx->gateway->files)->toBe([]);
+});
+
+test('test_undoing_a_multi_file_rollback_needs_force_only_after_newer_edits', function () {
+    [$fx, $change] = appliedDelete();
+    $rollback = app(RollbackService::class)->rollbackChange($change, $fx->user);
+    $fx->gateway->put('a.txt', 'newer');
+
+    expect(fn () => app(RollbackService::class)->rollbackChange($rollback, $fx->user))->toThrow(RollbackConflict::class);
+    expect($fx->gateway->files)->toBe(['a.txt' => 'newer', 'b.txt' => 'B']);
+
+    $fx->gateway->put('a.txt', 'A');
+    $again = app(RollbackService::class)->rollbackChange($rollback, $fx->user);
+    expect($fx->gateway->files)->toBe([]);
+
+    app(RollbackService::class)->rollbackChange($again, $fx->user);
+    expect($fx->gateway->files)->toBe(['a.txt' => 'A', 'b.txt' => 'B']);
+});
+
+test('test_a_damaged_snapshot_is_refused_before_anything_is_written', function () {
+    [$fx, $change] = appliedWrite();
+    Storage::disk('local')->put($change->snapshots()->firstOrFail()->disk_path, 'garbage');
+
+    expect(fn () => app(RollbackService::class)->rollbackChange($change, $fx->user, true))->toThrow(RollbackFailed::class);
+    expect($fx->gateway->files['server.properties'])->toBe("new\n");
 });

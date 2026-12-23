@@ -329,7 +329,11 @@ final class ChatGptPlanConnectorTest extends FeatureTestCase
             $this->assertSame(OAuthFailure::REASON_INVALID_CREDENTIALS, $e->reason);
         }
 
-        Http::fake([self::TOKEN_URL => Http::response(['error' => 'invalid_grant'], 400)]);
+        Http::fake([
+            self::TOKEN_URL => Http::response(['error' => 'invalid_grant'], 400),
+            'auth.openai.com/.well-known/openid-configuration' => Http::response(['jwks_uri' => 'https://auth.openai.com/.well-known/jwks.json']),
+            'auth.openai.com/.well-known/jwks.json' => Http::response($this->jwks($this->key)),
+        ]);
         $this->expectExceptionObject(new OAuthFailure(OAuthFailure::REASON_INVALID_CREDENTIALS));
         $this->connector()->importCredentials($this->user, ['client_id' => 'oaiapp_local', 'access_token' => 'a', 'refresh_token' => 'dead']);
     }

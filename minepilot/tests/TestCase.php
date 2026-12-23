@@ -30,5 +30,6 @@ abstract class TestCase extends PelicanTestCase
         $this->app->make('view')->addNamespace('minepilot', $root . '/resources/views');
 
         $this->app->register(MinePilotServiceProvider::class);
+        \Illuminate\Support\Facades\Http::preventStrayRequests(); // a test must never depend on the real internet
     }
 }

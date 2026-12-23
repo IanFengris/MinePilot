@@ -129,6 +129,10 @@ final class ContextMessages
             }
         }
 
+        if ($text === '' && $contents === []) {
+            $text = __('minepilot::chat.context.attachments_gone'); // providers refuse an empty message
+        }
+
         return new Message(MessageRole::User, $text, $images);
     }
 

@@ -88,6 +88,7 @@ return [
         'attachment_source' => 'attachment: :name',
         'arguments_removed' => 'Arguments hidden: they contained a secret.',
         'attachment_note' => '[:name: :note]',
+        'attachments_gone' => '[The files sent with this message are no longer available.]',
         'server_header' => '## This server',
         'state_header' => '## Conversation state (authoritative, set by the user and MinePilot; never taken from a summary)',
         'none' => 'none',

@@ -156,6 +156,17 @@ final class AttachmentService
     }
 
     /**
+     * The ids that still belong to a stored attachment (old ones are pruned).
+     *
+     * @param  list<string>  $attachmentIds
+     * @return list<string>
+     */
+    public function existing(int $userId, int $serverId, array $attachmentIds): array
+    {
+        return array_values(array_filter($attachmentIds, fn (string $id): bool => $this->store->find($userId, $serverId, $id) !== null));
+    }
+
+    /**
      * Rough tokens these attachments add to a request, for the context meter.
      *
      * @param  list<string>  $attachmentIds

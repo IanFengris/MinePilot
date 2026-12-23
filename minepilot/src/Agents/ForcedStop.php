@@ -50,6 +50,7 @@ final class ForcedStop
             __('minepilot::chat.activity.stopped'),
         );
 
+        $state->subagents = []; // nobody is left to report; kept, they would count as work in progress
         $state->runStatus = RunStatus::Idle;
         $state->cancelRequested = false;
         $state->runId = (string) Str::uuid();

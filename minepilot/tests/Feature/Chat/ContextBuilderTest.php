@@ -203,3 +203,12 @@ test('test_attachments_of_different_messages_share_the_window_and_count_in_the_m
     $f->chat()->sendMessage($f->user, $f->server, 'look', [$id]);
     expect($f->state()->messages[0]->attachmentTokens)->toBe(2250);
 });
+test('test_missing_attachments_never_lead_to_an_empty_message', function () {
+    $f = F::make();
+    $gone = (string) Illuminate\Support\Str::uuid();
+    expect(fn () => $f->chat()->sendMessage($f->user, $f->server, '', [$gone]))->toThrow(MinePilot\Exceptions\InvalidChatInput::class);
+
+    $state = ctxState($f); // an old message whose file was pruned later
+    $state->messages[] = new StoredMessage('u', MessageRole::User, '', now()->toImmutable(), attachmentIds: [$gone]);
+    expect(app(ContextBuilder::class)->build($state, $f->server, $f->user)->messages[0]->text)->toContain('no longer available');
+});

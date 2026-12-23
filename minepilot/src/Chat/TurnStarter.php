@@ -56,6 +56,7 @@ final class TurnStarter
      */
     public function start(User $user, Server $server, string $text, array $attachmentIds): void
     {
+        $attachmentIds = $this->attachments->existing($user->id, $server->id, $attachmentIds);
         $text = $this->validated($text, $attachmentIds);
         $connection = $this->providers->connectionFor($user) ?? throw new NoAiConnection();
 
@@ -84,6 +85,7 @@ final class TurnStarter
             $this->assertFree($state);
             $this->replies->resolve($state, __('minepilot::chat.replies.superseded'));
             $this->subagents->cancelUnfinished($state);
+            $state->subagents = []; // transcripts of an older run
             $state->messages[] = $message;
             $state->provider = $connection->provider;
             $state->runStatus = RunStatus::Running;

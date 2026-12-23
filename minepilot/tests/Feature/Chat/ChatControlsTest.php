@@ -235,6 +235,9 @@ test('test_a_second_stop_closes_a_run_whose_job_is_gone', function () {
     Bus::fake([RunAgentStepJob::class]); // the job is lost: it never runs
     $f->chat()->sendMessage($f->user, $f->server, 'Hi');
     $queued = Bus::dispatched(RunAgentStepJob::class)->first();
+    $f->store()->update($f->user->id, $f->server->id, function ($s): void {
+        $s->subagents = ['sub-1' => [$s->messages[0]]];
+    });
 
     $f->chat()->stop($f->user, $f->server);
     expect($f->state()->runStatus)->toBe(RunStatus::Cancelling);
@@ -243,6 +246,7 @@ test('test_a_second_stop_closes_a_run_whose_job_is_gone', function () {
     $state = $f->state();
     expect($state->runStatus)->toBe(RunStatus::Idle)
         ->and($state->cancelRequested)->toBeFalse()
+        ->and($state->subagents)->toBe([]) // left behind, Auto mode would keep picking a reasoning model
         ->and($state->runId)->not->toBe($queued->runId)
         ->and(array_map(fn ($e) => $e->type, $state->activity))->toContain(ActivityType::Stopped);
 

@@ -7,14 +7,17 @@ declare(strict_types=1);
 
 namespace MinePilot\Attachments;
 
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use MinePilot\Attachments\Dto\Attachment;
 use MinePilot\Attachments\Dto\StoredAttachment;
+use RuntimeException;
 
 /**
  * Keeps attachments on the "local" disk under minepilot/attachments/{userId}/{serverId}/{uuid}, with a
- * "{uuid}.json" metadata file next to each. The user id is part of the path, so another user's id never resolves.
+ * "{uuid}.json" metadata file next to each; both are encrypted with the panel's APP_KEY. The user id is part of the path, so another user's id never resolves.
  */
 final class AttachmentStore
 {
@@ -36,8 +39,8 @@ final class AttachmentStore
         $path = $this->directory($userId, $serverId).'/'.$id;
         $attachment = new Attachment($id, $name, $kind, strlen($contents), $mime);
 
-        $this->disk()->put($path, $contents);
-        $this->disk()->put($path.self::META_SUFFIX, (string) json_encode([...$attachment->toArray(), 'source_path' => $sourcePath, 'granted_at' => $grantedAt]));
+        $this->disk()->put($path, Crypt::encryptString($contents));
+        $this->disk()->put($path.self::META_SUFFIX, Crypt::encrypt([...$attachment->toArray(), 'source_path' => $sourcePath, 'granted_at' => $grantedAt]));
 
         return $attachment;
     }
@@ -50,13 +53,8 @@ final class AttachmentStore
         }
 
         $path = $this->directory($userId, $serverId).'/'.$id;
-        if (! $this->disk()->exists($path.self::META_SUFFIX) || ! $this->disk()->exists($path)) {
-            return null;
-        }
-
-        /** @var array<string, mixed>|null $meta */
-        $meta = json_decode((string) $this->disk()->get($path.self::META_SUFFIX), true);
-        if (! is_array($meta)) {
+        $meta = $this->disk()->exists($path) ? $this->meta($path.self::META_SUFFIX) : null;
+        if ($meta === null) {
             return null;
         }
 
@@ -92,13 +90,43 @@ final class AttachmentStore
 
     public function contents(StoredAttachment $stored): string
     {
-        return (string) $this->disk()->get($stored->relativePath);
+        return Crypt::decryptString((string) $this->disk()->get($stored->relativePath));
     }
 
-    /** Real file path, for ZipArchive. */
-    public function absolutePath(StoredAttachment $stored): string
+    /**
+     * Runs $read with the path of a decrypted copy (ZipArchive needs a real file). The copy is deleted afterwards.
+     *
+     * @template T
+     *
+     * @param  callable(string): T  $read
+     * @return T
+     */
+    public function withDecryptedFile(StoredAttachment $stored, callable $read): mixed
     {
-        return $this->disk()->path($stored->relativePath);
+        $file = tmpfile();
+        if ($file === false) {
+            throw new RuntimeException('No temporary file could be created.');
+        }
+
+        try {
+            fwrite($file, $this->contents($stored));
+
+            return $read(stream_get_meta_data($file)['uri']);
+        } finally {
+            fclose($file);
+        }
+    }
+
+    /** @return array<string, mixed>|null null when the file is missing or cannot be decrypted */
+    private function meta(string $path): ?array
+    {
+        try {
+            $meta = Crypt::decrypt((string) $this->disk()->get($path));
+        } catch (DecryptException) {
+            return null;
+        }
+
+        return is_array($meta) ? $meta : null;
     }
 
     public function count(int $userId, int $serverId): int
@@ -133,13 +161,14 @@ final class AttachmentStore
         $this->disk()->deleteDirectory(self::ROOT.'/'.$userId);
     }
 
-    /** Bytes of all stored attachment files (metadata files not counted) of the user, over all servers. */
+    /** Bytes (before encryption) of all attachments of the user, over all servers. */
     public function bytesForUser(int $userId): int
     {
         $bytes = 0;
         foreach ($this->disk()->allFiles(self::ROOT.'/'.$userId) as $file) {
-            if (! str_ends_with($file, self::META_SUFFIX)) {
-                $bytes += (int) $this->disk()->size($file);
+            // The original size: encrypted files are bigger, and that must not eat up the user's quota.
+            if (str_ends_with($file, self::META_SUFFIX)) {
+                $bytes += (int) ($this->meta($file)['size'] ?? 0);
             }
         }
 

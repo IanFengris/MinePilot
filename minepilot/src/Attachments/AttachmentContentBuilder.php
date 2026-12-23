@@ -89,7 +89,7 @@ final class AttachmentContentBuilder
     private function zipListing(StoredAttachment $stored): string
     {
         $lines = [__('minepilot::attachments.notes.zip_header')];
-        foreach ($this->zips->list($this->store->absolutePath($stored)) as $entry) {
+        foreach ($this->store->withDecryptedFile($stored, $this->zips->list(...)) as $entry) {
             $lines[] = $entry['name'].' ('.$entry['size'].' B)';
         }
 

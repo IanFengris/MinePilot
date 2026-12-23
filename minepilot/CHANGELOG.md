@@ -50,6 +50,8 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - Secret redaction also covers commented-out settings, whole groups below a secret name, lists, multi-line and inline values, passwords in URLs, Discord
   webhooks, bearer tokens and `.txt`, `.xml`, `.hocon`, `.json5`, `.jsonc` and `.sk` files. The AI cannot rewrite a file that
   contains a redacted value, so it can edit fewer files.
+- Conversations and chat attachments are encrypted with the panel's `APP_KEY`. Chats that are open during the update
+  start again.
 - Paths the user excluded are hidden from directory lists, file search and the console log.
 - A change whose diff is too long to show in full is refused instead of cut.
 - The AI can only open addresses the user pasted or MinePilot's own web search returned.

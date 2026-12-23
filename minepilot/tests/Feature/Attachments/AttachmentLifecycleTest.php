@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use MinePilot\Attachments\AttachmentPruner;
@@ -106,7 +107,10 @@ test('test_a_server_file_attachment_is_stored_redacted_and_follows_the_same_ttl'
     $attachment = app(AttachmentService::class)->attachServerFile($f->user, $f->server, 'server.properties');
 
     $stored = Storage::disk('local')->get("minepilot/attachments/{$f->user->id}/{$f->server->id}/{$attachment->id}");
-    expect($stored)->not->toContain('hunter2')->and($stored)->toContain('motd=Hi');
+    $plain = Crypt::decryptString($stored);
+    expect($stored)->not->toContain('motd=Hi') // encrypted on disk
+        ->and($plain)->toContain('motd=Hi')->not->toContain('hunter2')
+        ->and(Storage::disk('local')->get("minepilot/attachments/{$f->user->id}/{$f->server->id}/{$attachment->id}.json"))->not->toContain('server.properties');
     $this->travel(config('minepilot.attachment_ttl_minutes') + 1)->minutes();
     app(AttachmentPruner::class)->pruneAll();
     expect(Storage::disk('local')->allFiles('minepilot/attachments'))->toBe([]);

@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MinePilot\Jobs;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use MinePilot\Agents\SubagentCompletion;
@@ -21,7 +22,7 @@ use Throwable;
  * (decision 7); SubagentLoop aborts when they no longer match the stored conversation. Keeps a heartbeat
  * while it works and reports its end to SubagentCompletion, which finishes the spawn call.
  */
-final class RunSubagentJob implements ShouldQueue
+final class RunSubagentJob implements ShouldBeEncrypted, ShouldQueue
 {
     use InteractsWithQueue;
     use Queueable;

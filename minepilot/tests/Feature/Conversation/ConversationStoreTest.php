@@ -5,7 +5,9 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Enums\ChatMode;
@@ -93,4 +95,16 @@ test('test_ttl_is_refreshed_on_every_write', function () {
 
     $this->travel(2)->minutes();
     expect($this->store->get(1, 2))->toBeNull();
+});
+
+test('test_the_cache_holds_only_encrypted_text_and_a_replaced_key_starts_a_new_chat', function () {
+    $this->store->update(1, 2, fn (ConversationState $s) => $s->exclusions[] = 'private-path');
+
+    $raw = Cache::get(CacheKeys::conversation(1, 2));
+    expect($raw)->toBeString()->and($raw.base64_decode($raw))->not->toContain('private-path')
+        ->and($this->store->get(1, 2)->exclusions)->toBe(['private-path']);
+
+    Crypt::swap(new Encrypter(str_repeat('k', 32), 'AES-256-CBC'));
+    expect($this->store->get(1, 2))->toBeNull()
+        ->and($this->store->getOrCreate(1, 2)->exclusions)->toBe([]);
 });

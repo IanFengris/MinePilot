@@ -11,6 +11,7 @@ use App\Models\Server;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use MinePilot\Activity\ChangeItem;
 use MinePilot\Activity\ChangesList;
 use MinePilot\Conversation\ConversationState;
@@ -33,14 +34,15 @@ final class ConversationChanges
     /** @return list<ChangeItem> */
     public function for(ConversationState $state, User $user, Server $server): array
     {
-        $rows = Cache::remember(
+        // Encrypted like the conversation: the diffs hold file contents.
+        $rows = Crypt::decrypt(Cache::remember(
             CacheKeys::changesList($user->id, $server->id, $state->id, $this->fingerprint($state, $user, $server)),
             self::CACHE_SECONDS,
             // Plain arrays: cached objects may not be restored (cache.serializable_classes).
-            fn (): array => array_map(static fn (ChangeItem $item): array => [
+            fn (): string => Crypt::encrypt(array_map(static fn (ChangeItem $item): array => [
                 $item->id, $item->summary, $item->path, $item->stepLabel, $item->at->toIso8601String(), $item->diff, $item->note,
-            ], $this->changes->build($state, $user, $server)),
-        );
+            ], $this->changes->build($state, $user, $server))),
+        ));
 
         return array_map(static fn (array $r): ChangeItem => new ChangeItem(
             $r[0],

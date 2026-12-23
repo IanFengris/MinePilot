@@ -7,12 +7,14 @@ declare(strict_types=1);
 
 namespace MinePilot\Conversation;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use MinePilot\Support\CacheKeys;
 use MinePilot\Support\Clock;
 
 /**
- * Keeps conversations in the Laravel cache with one lock per conversation.
+ * Keeps conversations in the Laravel cache, encrypted with the panel's APP_KEY, with one lock per conversation.
  * SECURITY: all writes go through update(); never get(), modify and put().
  */
 final class ConversationStore
@@ -26,10 +28,19 @@ final class ConversationStore
 
     public function get(int $userId, int $serverId): ?ConversationState
     {
-        /** @var array<string, mixed>|null $data */
-        $data = Cache::get(CacheKeys::conversation($userId, $serverId));
+        $stored = Cache::get(CacheKeys::conversation($userId, $serverId));
+        if (! is_string($stored)) {
+            return null;
+        }
 
-        return is_array($data) ? ConversationState::fromArray($data) : null;
+        try {
+            /** @var array<string, mixed> $data */
+            $data = Crypt::decrypt($stored);
+        } catch (DecryptException) {
+            return null; // the panel's APP_KEY was replaced: the chat is unreadable and starts again
+        }
+
+        return ConversationState::fromArray($data);
     }
 
     public function getOrCreate(int $userId, int $serverId): ConversationState
@@ -82,7 +93,7 @@ final class ConversationStore
         $state->version++;
         $state->updatedAt = $this->clock->now();
 
-        Cache::put(CacheKeys::conversation($userId, $serverId), $state->toArray(), $this->ttl());
+        Cache::put(CacheKeys::conversation($userId, $serverId), Crypt::encrypt($state->toArray()), $this->ttl());
         $this->addToIndex($userId, $serverId);
 
         return $state;

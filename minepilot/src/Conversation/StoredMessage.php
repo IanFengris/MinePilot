@@ -35,6 +35,8 @@ final readonly class StoredMessage
         public array $attachmentIds = [],
         public array $citations = [],
         public array $reasoning = [],
+        /** Rough size of the attachments, for the context meter. */
+        public int $attachmentTokens = 0,
     ) {
     }
 
@@ -59,6 +61,7 @@ final readonly class StoredMessage
             'attachment_ids' => $this->attachmentIds,
             'citations' => array_map(static fn (Citation $c): array => $c->toArray(), $this->citations),
             'reasoning' => $this->reasoning,
+            'attachment_tokens' => $this->attachmentTokens,
         ];
     }
 
@@ -83,6 +86,7 @@ final readonly class StoredMessage
                 (array) ($data['citations'] ?? []),
             )),
             array_values((array) ($data['reasoning'] ?? [])),
+            (int) ($data['attachment_tokens'] ?? 0),
         );
     }
 }

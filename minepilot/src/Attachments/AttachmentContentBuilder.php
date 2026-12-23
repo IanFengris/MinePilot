@@ -20,6 +20,9 @@ use MinePilot\Security\SecretRedactor;
  */
 final class AttachmentContentBuilder
 {
+    /** Rough length of one line of a zip listing. */
+    private const ZIP_LINE_BYTES = 60;
+
     public function __construct(
         private readonly AttachmentStore $store,
         private readonly ZipInspector $zips,
@@ -27,7 +30,21 @@ final class AttachmentContentBuilder
     ) {
     }
 
-    public function build(StoredAttachment $stored, ?ModelInfo $model): AttachmentContent
+    /** Bytes of text this attachment asks for, without opening it. */
+    public function wantedBytes(StoredAttachment $stored): int
+    {
+        $wanted = match ($stored->attachment->kind) {
+            AttachmentKind::Text => $stored->attachment->size,
+            // A listing holds the names only.
+            AttachmentKind::Zip => min($stored->attachment->size, self::ZIP_LINE_BYTES * (int) config('minepilot.zip_max_entries')),
+            AttachmentKind::Image => 0,
+        };
+
+        return min($wanted, (int) config('minepilot.attachment_text_max_bytes'));
+    }
+
+    /** @param int $limit most bytes of text, see AttachmentService::textLimit() */
+    public function build(StoredAttachment $stored, ?ModelInfo $model, int $limit): AttachmentContent
     {
         $attachment = $stored->attachment;
 
@@ -36,13 +53,13 @@ final class AttachmentContentBuilder
                 $attachment->id,
                 $attachment->name,
                 $attachment->kind,
-                text: $this->textOf($stored, $model),
+                text: $this->textOf($stored, $limit),
             ),
             AttachmentKind::Zip => new AttachmentContent(
                 $attachment->id,
                 $attachment->name,
                 $attachment->kind,
-                text: $this->zipListing($stored),
+                text: $this->cut($this->zipListing($stored), $limit),
             ),
             AttachmentKind::Image => $this->imageContent($stored, $model),
         };
@@ -53,7 +70,7 @@ final class AttachmentContentBuilder
      *
      * @return array{name: string, kind: string, text?: string, note?: string}
      */
-    public function preview(StoredAttachment $stored, ?ModelInfo $model): array
+    public function preview(StoredAttachment $stored, ?ModelInfo $model, int $limit): array
     {
         $attachment = $stored->attachment;
         if ($attachment->kind === AttachmentKind::Image) {
@@ -66,29 +83,28 @@ final class AttachmentContentBuilder
             ];
         }
 
-        $content = $this->build($stored, $model);
+        $content = $this->build($stored, $model, $limit);
 
         return ['name' => $content->name, 'kind' => $content->kind->value, 'text' => (string) $content->text];
     }
 
     /** Redacted FIRST, then cut, so a secret is never cut in half and left readable. */
-    private function textOf(StoredAttachment $stored, ?ModelInfo $model): string
+    private function textOf(StoredAttachment $stored, int $limit): string
     {
         $raw = mb_scrub($this->store->contents($stored));
         $name = $stored->sourcePath ?? $stored->attachment->name;
         $redacted = $this->redactor->redactFile($name, $raw);
 
-        // About 4 bytes per token: one attachment takes at most a quarter of a small model's window.
-        $limit = min((int) config('minepilot.attachment_text_max_bytes'), $model->contextWindow ?? PHP_INT_MAX);
-        if (strlen($redacted) <= $limit) {
-            return $redacted;
-        }
-
-        if (preg_match('/\.log\b/i', $name) === 1) { // the newest lines are at the end
+        if (strlen($redacted) > $limit && preg_match('/\.log\b/i', $name) === 1) { // the newest lines are at the end
             return __('minepilot::attachments.notes.truncated_start', ['limit' => $limit])."\n".mb_strcut($redacted, -$limit);
         }
 
-        return mb_strcut($redacted, 0, $limit)."\n".__('minepilot::attachments.notes.truncated', ['limit' => $limit]);
+        return $this->cut($redacted, $limit);
+    }
+
+    private function cut(string $text, int $limit): string
+    {
+        return strlen($text) <= $limit ? $text : mb_strcut($text, 0, $limit)."\n".__('minepilot::attachments.notes.truncated', ['limit' => $limit]);
     }
 
     private function zipListing(StoredAttachment $stored): string

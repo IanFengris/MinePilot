@@ -108,22 +108,78 @@ final class AttachmentService
      * What the model gets for these attachment ids (own attachments of this server only).
      *
      * @param  list<string>  $attachmentIds
+     * @param  int|null  $limit  textLimit() of everything in the same request; null = these ids are all of it
      * @return list<AttachmentContent>
      *
      * @throws InvalidAttachment unknown or foreign id, or too many
      */
-    public function forMessage(User $user, Server $server, array $attachmentIds, ?ModelInfo $model = null): array
+    public function forMessage(User $user, Server $server, array $attachmentIds, ?ModelInfo $model = null, ?int $limit = null): array
     {
         $ids = array_values(array_unique($attachmentIds));
         $this->validator->assertBatch(count($ids));
+        $limit ??= $this->textLimit($user->id, $server->id, $ids, $model);
 
         $contents = [];
         foreach ($ids as $id) {
             $stored = $this->store->find($user->id, $server->id, $id) ?? throw new InvalidAttachment(InvalidAttachment::NOT_FOUND);
-            $contents[] = $this->builder->build($stored, $model);
+            $contents[] = $this->builder->build($stored, $model, $limit);
         }
 
         return $contents;
+    }
+
+    /**
+     * Most bytes of text one attachment may send. All attachments of a request share about a quarter of the model's
+     * window (about 4 bytes per token); what small ones leave over goes to the big ones.
+     *
+     * @param  list<string>  $attachmentIds  every attachment of the request
+     */
+    public function textLimit(int $userId, int $serverId, array $attachmentIds, ?ModelInfo $model): int
+    {
+        $limit = (int) config('minepilot.attachment_text_max_bytes');
+        if ($model === null) {
+            return $limit;
+        }
+
+        $sizes = $this->wantedBytes($userId, $serverId, $attachmentIds);
+        sort($sizes);
+        $room = $model->contextWindow;
+        foreach ($sizes as $index => $size) {
+            $share = intdiv($room, count($sizes) - $index);
+            if ($size > $share) {
+                return min($limit, $share);
+            }
+            $room -= $size;
+        }
+
+        return min($limit, $model->contextWindow);
+    }
+
+    /**
+     * Rough tokens these attachments add to a request, for the context meter.
+     *
+     * @param  list<string>  $attachmentIds
+     */
+    public function estimateTokens(int $userId, int $serverId, array $attachmentIds): int
+    {
+        return intdiv(array_sum($this->wantedBytes($userId, $serverId, $attachmentIds)), 4);
+    }
+
+    /**
+     * @param  list<string>  $attachmentIds
+     * @return list<int>
+     */
+    private function wantedBytes(int $userId, int $serverId, array $attachmentIds): array
+    {
+        $sizes = [];
+        foreach (array_unique($attachmentIds) as $id) {
+            $stored = $this->store->find($userId, $serverId, $id);
+            if ($stored !== null) {
+                $sizes[] = $this->builder->wantedBytes($stored);
+            }
+        }
+
+        return $sizes;
     }
 
     /**
@@ -140,11 +196,13 @@ final class AttachmentService
             array_push($ids, ...$message->attachmentIds);
         }
 
+        $ids = array_values(array_unique([...$ids, ...$pendingIds]));
+        $limit = $this->textLimit($state->userId, $state->serverId, $ids, $model);
         $preview = [];
-        foreach (array_unique([...$ids, ...$pendingIds]) as $id) {
+        foreach ($ids as $id) {
             $stored = $this->store->find($state->userId, $state->serverId, $id);
             if ($stored !== null) {
-                $preview[] = $this->builder->preview($stored, $model);
+                $preview[] = $this->builder->preview($stored, $model, $limit);
             }
         }
 

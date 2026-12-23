@@ -45,11 +45,13 @@ final class ContextMessages
 
         $roles = array_map(static fn (StoredMessage $message): MessageRole => $message->role, $stored);
         $lastUser = array_key_last(array_filter($roles, static fn (MessageRole $role): bool => $role === MessageRole::User)) ?? -1;
+        $attachmentIds = array_merge(...array_map(static fn (StoredMessage $message): array => $message->attachmentIds, array_values($stored)));
+        $limit = $this->attachments->textLimit($user->id, $server->id, $attachmentIds, $model);
         $messages = [];
         foreach ($stored as $index => $message) {
             // Signed reasoning is only needed, and only valid for sure, inside the turn that is still running.
             $signed = $state->provider === ProviderType::OpenRouter && $index > $lastUser;
-            $messages[] = $this->convert($message, $server, $user, $model, $preview, $signed);
+            $messages[] = $this->convert($message, $server, $user, $model, $limit, $preview, $signed);
         }
         $messages = $this->pairs->repair($messages);
         if ($state->provider !== ProviderType::Gemini) {
@@ -64,12 +66,12 @@ final class ContextMessages
         return $messages;
     }
 
-    private function convert(StoredMessage $stored, Server $server, User $user, ?ModelInfo $model, bool $preview, bool $signed): Message
+    private function convert(StoredMessage $stored, Server $server, User $user, ?ModelInfo $model, int $limit, bool $preview, bool $signed): Message
     {
         $text = $this->redactor->redactText($stored->text);
 
         return match ($stored->role) {
-            MessageRole::User => $this->userMessage($stored, $text, $server, $user, $model, $preview),
+            MessageRole::User => $this->userMessage($stored, $text, $server, $user, $model, $limit, $preview),
             MessageRole::Assistant => new Message(
                 MessageRole::Assistant,
                 $text,
@@ -98,7 +100,7 @@ final class ContextMessages
         );
     }
 
-    private function userMessage(StoredMessage $stored, string $text, Server $server, User $user, ?ModelInfo $model, bool $preview): Message
+    private function userMessage(StoredMessage $stored, string $text, Server $server, User $user, ?ModelInfo $model, int $limit, bool $preview): Message
     {
         if ($stored->attachmentIds === []) {
             return new Message(MessageRole::User, $text);
@@ -108,7 +110,7 @@ final class ContextMessages
         $contents = [];
         foreach ($stored->attachmentIds as $id) {
             try {
-                $contents = [...$contents, ...$this->attachments->forMessage($user, $server, [$id], $model)];
+                $contents = [...$contents, ...$this->attachments->forMessage($user, $server, [$id], $model, $limit)];
             } catch (MinePilotException) {
                 // One attachment that no longer exists must not break the conversation or hide the others.
             }

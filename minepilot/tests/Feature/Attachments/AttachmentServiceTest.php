@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Models\Server;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use MinePilot\Access\PermissionMap;
@@ -292,4 +293,26 @@ test('test_an_attachment_that_cannot_be_written_is_refused', function () {
 
     expect(fn () => app(AttachmentService::class)->store(attUser(7, attEverything()), $server, UploadedFile::fake()->createWithContent('a.txt', 'hello')))
         ->toThrow(InvalidAttachment::class);
+});
+
+test('test_all_attachments_together_stay_within_a_share_of_the_window', function () {
+    $user = attUser(7, attEverything());
+    $server = attServer();
+    $service = attService();
+    $model = new ModelInfo('s', 's', ModelTier::Standard, 8000, false, true);
+    $ids = [$service->store($user, $server, attFile('small.txt', str_repeat('s', 1000)))->id];
+    foreach (range(1, 4) as $i) {
+        $ids[] = $service->store($user, $server, attFile("big$i.txt", str_repeat('b', 9000)))->id;
+    }
+
+    $sizes = array_map(static fn ($content): int => substr_count((string) $content->text, $content->name === 'small.txt' ? 's' : 'b'), $service->forMessage($user, $server, $ids, $model));
+
+    expect($service->textLimit(7, $server->id, $ids, $model))->toBe(1750) // (8000 - 1000) / 4
+        ->and($sizes[0])->toBe(1000)
+        ->and($service->estimateTokens(7, $server->id, $ids))->toBe(9250);
+
+    // The preview shows exactly what is sent, also when some are still waiting in the composer.
+    $state = ConversationState::create(7, $server->id, CarbonImmutable::now());
+    expect(array_column($service->previewShared($state, $model, $ids), 'text'))
+        ->toBe(array_column($service->forMessage($user, $server, $ids, $model), 'text'));
 });

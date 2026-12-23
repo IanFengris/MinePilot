@@ -32,7 +32,7 @@ final readonly class ContextMeterData
         $counter = new TokenCounter();
         $ratio = $counter->ratio($state, $model);
 
-        return new self($counter->used($state), $model->contextWindow, $ratio, self::statusFor($ratio));
+        return new self($counter->used($state, $model), $model->contextWindow, $ratio, self::statusFor($ratio));
     }
 
     /** "near" from the compaction threshold on (compaction is imminent), "warn" shortly before. */

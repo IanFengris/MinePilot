@@ -57,7 +57,7 @@ return [
     'max_attachment_bytes' => 10485760,
 
     // Most text of one attachment that is sent to the AI (bytes, about 50,000 tokens). It is sent again with every step.
-    // Models with a small context window get less: at most about a quarter of the window.
+    // All attachments of a chat together get at most about a quarter of the model's context window.
     'attachment_text_max_bytes' => 200000,
 
     // Maximum number of attachments in a single chat message.

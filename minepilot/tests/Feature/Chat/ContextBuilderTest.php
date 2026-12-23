@@ -5,13 +5,17 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use Illuminate\Http\UploadedFile;
+use MinePilot\Ai\Dto\ModelInfo;
 use MinePilot\Ai\Dto\ToolCall;
+use MinePilot\Attachments\AttachmentService;
 use MinePilot\Conversation\ContextBuilder;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ReadGrant;
 use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\MessageRole;
+use MinePilot\Enums\ModelTier;
 use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Enums\RiskLevel;
@@ -179,4 +183,23 @@ test('test_gemini_call_ids_are_shortened_only_for_other_providers', function () 
     expect($ids(ProviderType::Gemini))->toBe([$id, $id]);
     [$call, $result] = $ids(ProviderType::Anthropic);
     expect($call)->toBe($result)->toMatch('/^[a-zA-Z0-9_-]{1,64}$/');
+});
+
+test('test_attachments_of_different_messages_share_the_window_and_count_in_the_meter', function () {
+    $f = F::make();
+    $state = ctxState($f);
+    $service = app(AttachmentService::class);
+    foreach (['a', 'b'] as $letter) {
+        $id = $service->store($f->user, $f->server, UploadedFile::fake()->createWithContent("$letter.txt", str_repeat($letter, 9000)))->id;
+        $state->messages[] = new StoredMessage($letter, MessageRole::User, 'look', now()->toImmutable(), attachmentIds: [$id]);
+    }
+    $model = new ModelInfo('s', 's', ModelTier::Standard, 8000, false, true);
+
+    $built = app(ContextBuilder::class)->build($state, $f->server, $f->user, model: $model);
+
+    expect(substr_count($built->messages[0]->text, 'aaaaaaaaaa'))->toBe(400) // 4000 bytes each
+        ->and(substr_count($built->messages[1]->text, 'bbbbbbbbbb'))->toBe(400);
+
+    $f->chat()->sendMessage($f->user, $f->server, 'look', [$id]);
+    expect($f->state()->messages[0]->attachmentTokens)->toBe(2250);
 });

@@ -83,3 +83,19 @@ test('test_meter_status_levels', function () {
     expect($data->window)->toBe(1600)->and($data->used)->toBeGreaterThanOrEqual(1000)
         ->and($data->status)->toBe(ContextMeterData::STATUS_WARN);
 });
+
+test('test_attachments_count_until_a_provider_answer_includes_them', function () {
+    $attached = static fn (int $tokens): StoredMessage => new StoredMessage('u', MessageRole::User, 'look', CarbonImmutable::now(), attachmentTokens: $tokens);
+    $counter = new TokenCounter();
+    $state = meterState('hi');
+    $state->messages[] = $attached(5000);
+    expect($counter->used($state, meterModel(40000)))->toBeGreaterThanOrEqual(6000);
+
+    $state->messages[] = new StoredMessage('a', MessageRole::Assistant, 'ok', CarbonImmutable::now(), usage: new Usage(3000, 10));
+    expect($counter->used($state, meterModel(40000)))->toBe(4001);
+
+    // Never more than the quarter of the window that is really sent.
+    $state->messages[] = $attached(900000);
+    expect($counter->used($state, meterModel(40000)))->toBeGreaterThanOrEqual(14000)->toBeLessThan(14100);
+    expect(StoredMessage::fromArray($attached(7)->toArray())->attachmentTokens)->toBe(7);
+});

@@ -27,15 +27,15 @@ final class TokenCounter
     }
 
     /** Tokens the next request will need: current prompt size plus the room kept for the answer. */
-    public function used(ConversationState $state): int
+    public function used(ConversationState $state, ?ModelInfo $model = null): int
     {
-        return ($this->lastProviderInput($state) ?? $this->estimateState($state)) + $this->responseReserve();
+        return ($this->lastProviderInput($state, $model) ?? $this->estimateState($state, $model)) + $this->responseReserve();
     }
 
     /** Share of the model's context window that is in use (0.0 .. 1.0+). */
     public function ratio(ConversationState $state, ModelInfo $model): float
     {
-        return $model->contextWindow > 0 ? $this->used($state) / $model->contextWindow : 1.0;
+        return $model->contextWindow > 0 ? $this->used($state, $model) / $model->contextWindow : 1.0;
     }
 
     /** True when the conversation should be compacted before the next model call. */
@@ -45,11 +45,13 @@ final class TokenCounter
     }
 
     /** Estimate of summary, unsummarised messages and the structured state that is re-injected every turn. */
-    public function estimateState(ConversationState $state): int
+    public function estimateState(ConversationState $state, ?ModelInfo $model = null): int
     {
         $text = (string) $state->summary;
+        $attached = 0;
         foreach (array_slice($state->messages, $state->summarizedUntil) as $message) {
             $text .= $message->text.json_encode($message->toolCalls);
+            $attached += $message->attachmentTokens;
         }
 
         $structured = [
@@ -59,7 +61,13 @@ final class TokenCounter
             $state->mode->value,
         ];
 
-        return $this->estimate($text.json_encode($structured));
+        return $this->estimate($text.json_encode($structured)) + $this->sent($attached, $model);
+    }
+
+    /** All attachments together get at most a quarter of the window, see AttachmentService::textLimit(). */
+    private function sent(int $attachmentTokens, ?ModelInfo $model): int
+    {
+        return $model === null ? $attachmentTokens : min($attachmentTokens, intdiv($model->contextWindow, self::CHARS_PER_TOKEN));
     }
 
     /**
@@ -81,7 +89,7 @@ final class TokenCounter
      * but only while that number still describes the prompt: after a compaction the older figure is too high,
      * so it is ignored until a newer answer arrives.
      */
-    private function lastProviderInput(ConversationState $state): ?int
+    private function lastProviderInput(ConversationState $state, ?ModelInfo $model): ?int
     {
         $compactedAt = null;
         foreach ($state->activity as $event) {
@@ -91,10 +99,12 @@ final class TokenCounter
         }
 
         $since = '';
+        $attached = 0;
         foreach (array_reverse($state->messages) as $message) {
             $since .= $message->text.json_encode($message->toolCalls);
+            $attached += $message->attachmentTokens;
             if ($message->role === MessageRole::Assistant && $message->agentId === 'main' && $message->usage !== null) {
-                return $compactedAt !== null && $message->createdAt <= $compactedAt ? null : $message->usage->inputTokens + $this->estimate($since);
+                return $compactedAt !== null && $message->createdAt <= $compactedAt ? null : $message->usage->inputTokens + $this->estimate($since) + $this->sent($attached, $model);
             }
         }
 

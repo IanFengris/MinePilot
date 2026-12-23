@@ -17,6 +17,7 @@ use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
 use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\MessageRole;
+use MinePilot\Attachments\AttachmentService;
 use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\ChatBusy;
@@ -44,6 +45,7 @@ final class TurnStarter
         private readonly SecretRedactor $redactor,
         private readonly Clock $clock,
         private readonly SubagentEvents $subagents,
+        private readonly AttachmentService $attachments,
     ) {
     }
 
@@ -63,12 +65,14 @@ final class TurnStarter
             $this->plans->supersedeOpenPlans($user, $server, ConversationRef::of($current));
         }
 
+        $attachmentIds = array_slice(array_values(array_unique($attachmentIds)), 0, (int) config('minepilot.max_attachments_per_message'));
         $message = new StoredMessage(
             (string) Str::uuid(),
             MessageRole::User,
             $this->redactor->redactText($text),
             $this->clock->now(),
-            attachmentIds: array_slice(array_values(array_unique($attachmentIds)), 0, (int) config('minepilot.max_attachments_per_message')),
+            attachmentIds: $attachmentIds,
+            attachmentTokens: $this->attachments->estimateTokens($user->id, $server->id, $attachmentIds),
         );
 
         $this->dispatcher->dispatchFor($this->newRun($user, $server, $message, $connection));

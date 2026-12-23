@@ -50,7 +50,12 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - Plugin settings also reach the queue worker (it restarts after saving), so switching off private Ollama addresses
   takes effect at once. An Ollama server can be connected with an API key.
 - The AI sees the newest lines of a long server log instead of the oldest, also in an attached `.log` file. At most
-  200,000 bytes of one attachment are sent (`attachment_text_max_bytes`), less for models with a small context window.
+  200,000 bytes of one attachment are sent (`attachment_text_max_bytes`), and all attachments of a chat together take
+  at most about a quarter of the model's context window. The context meter counts them.
+- A rollback no longer brings back a file that someone else deleted before the step began, and it reports a failure
+  when a file could not be deleted.
+- An edit that grows over the size limit through Windows line endings is refused before anything is written.
+- A fast restart is no longer reported as unconfirmed.
 - CurseForge: Quilt servers also find Fabric mods, and files named like `[1.20.1] Mod.jar` are no longer skipped.
 - "Sign in with ChatGPT" works when the panel's clock is a few seconds slow.
 - A chat no longer stays on "running" when the queue is not available or a background job fails, and it keeps

@@ -37,6 +37,7 @@ return [
         'bad_status' => 'The page answered with an error.',
         'unsupported_type' => 'This kind of file cannot be read as a page.',
         'search_unconfigured' => 'Web search is not configured.',
+        'source_failed' => 'The plugin source could not be reached or refused the request (for example a rate limit). This does not mean that nothing was found. Try again later.',
         'search_failed' => 'The search service did not answer.',
     ],
 ];

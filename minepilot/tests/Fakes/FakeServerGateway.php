@@ -89,6 +89,9 @@ final class FakeServerGateway implements ServerGateway
 
     public bool $failDeletes = false;
 
+    /** The node does not answer when a folder is listed. */
+    public bool $failLists = false;
+
     /** The node says a delete worked, but the file stays. */
     public bool $ignoreDeletes = false;
 
@@ -113,6 +116,9 @@ final class FakeServerGateway implements ServerGateway
 
     public function listDirectory(Server $s, string $path): array
     {
+        if ($this->failLists) {
+            throw new GatewayFailure('unreachable');
+        }
         $folder = $this->norm($path);
         $this->listLog[] = $folder;
         if (! $this->fileExists($s, $folder)) {

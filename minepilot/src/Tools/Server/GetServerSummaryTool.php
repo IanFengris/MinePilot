@@ -10,6 +10,7 @@ namespace MinePilot\Tools\Server;
 use MinePilot\Detection\Dto\InstalledContent;
 use MinePilot\Detection\InstalledContentScanner;
 use MinePilot\Detection\MinecraftDetector;
+use MinePilot\Enums\ServerSoftware;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Server\Dto\ServerResources;
@@ -61,18 +62,28 @@ final class GetServerSummaryTool extends ReadOnlyTool
         $lines = $this->summary->lines($context->server, $detected, $this->resources($context));
 
         if ($mayRead) {
-            $installed = array_values(array_filter(
-                $this->scanner->scan($context->server, true, $detected->software),
-                fn (InstalledContent $item): bool => $this->reads->isVisible($context, $item->file),
-            ));
             $lines[] = __('minepilot::tools.summary.installed');
-            $lines[] = $this->content->format($installed);
+            $lines[] = $this->installed($context, $detected->software);
         }
 
         return $this->support->result(implode("\n", $lines));
     }
 
     /** A stopped or unreachable node must not break the summary. */
+    private function installed(ToolContext $context, ServerSoftware $software): string
+    {
+        try {
+            $found = $this->scanner->scan($context->server, true, $software);
+        } catch (MinePilotException $e) {
+            return $e->userMessage();
+        }
+
+        return $this->content->format(array_values(array_filter(
+            $found,
+            fn (InstalledContent $item): bool => $this->reads->isVisible($context, $item->file),
+        )));
+    }
+
     private function resources(ToolContext $context): ?ServerResources
     {
         try {

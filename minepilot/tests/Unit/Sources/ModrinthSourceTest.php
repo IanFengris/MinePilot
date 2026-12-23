@@ -9,6 +9,7 @@ namespace MinePilot\Tests\Unit\Sources;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Http\Client\Request;
+use MinePilot\Exceptions\WebFetchFailed;
 use MinePilot\Sources\Dto\ContentFilter;
 use MinePilot\Sources\ModrinthSource;
 use MinePilot\Sources\SourceHttp;
@@ -106,11 +107,12 @@ final class ModrinthSourceTest extends SourceTestCase
         $this->assertFalse($dependencies[1]->required);
     }
 
-    public function test_api_failure_returns_empty_lists(): void
+    public function test_an_unknown_project_is_empty_but_an_outage_is_reported(): void
     {
-        Http::fake(['*' => Http::response('boom', 500)]);
+        Http::fakeSequence()->push('', 404)->push('slow down', 429);
 
-        $this->assertSame([], $this->source()->search('x', new ContentFilter()));
         $this->assertSame([], $this->source()->versions('x', new ContentFilter()));
+        $this->expectException(WebFetchFailed::class);
+        $this->source()->search('x', new ContentFilter());
     }
 }

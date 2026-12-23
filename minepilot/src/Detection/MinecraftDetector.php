@@ -44,11 +44,14 @@ final class MinecraftDetector
     public function detect(Server $server, bool $callerMayReadFiles): DetectedServer
     {
         $minutes = (int) config('minepilot.detection_cache_minutes', self::DEFAULT_CACHE_MINUTES);
-        $data = Cache::remember(
-            CacheKeys::detection((int) $server->id, (int) $server->egg_id),
-            now()->addMinutes($minutes),
-            fn (): array => $this->build($server)->toArray(),
-        );
+        $key = CacheKeys::detection((int) $server->id, (int) $server->egg_id);
+        $data = Cache::get($key);
+        if (! is_array($data)) {
+            $probe = new DirectoryProbe($this->gateway, $server);
+            $data = $this->build($server, $probe)->toArray();
+            // While the node does not answer, the result is a guess from the egg: ask again soon.
+            Cache::put($key, $data, now()->addMinutes($probe->failures() === 0 ? $minutes : 1));
+        }
 
         $detected = DetectedServer::fromArray($data);
 
@@ -71,10 +74,9 @@ final class MinecraftDetector
         Cache::forget(CacheKeys::detection((int) $server->id, (int) $server->egg_id));
     }
 
-    private function build(Server $server): DetectedServer
+    private function build(Server $server, DirectoryProbe $probe): DetectedServer
     {
         $facts = $this->metadata->facts($server);
-        $probe = new DirectoryProbe($this->gateway, $server);
         $software = $this->rules->match($facts, fn (string $path): bool => $probe->exists($path));
 
         // Only read files that the one-time listings showed to exist.

@@ -197,3 +197,22 @@ test('test_an_egg_that_is_only_called_vanilla_is_not_a_minecraft_egg', function 
 
     expect($store->mappings[2051]->enabled)->toBeFalse();
 });
+
+test('test_a_guess_made_while_the_node_was_down_is_soon_replaced', function () {
+    $gateway = DetectionFixtures::tree(ServerSoftware::Spigot);
+    $detector = DetectionFixtures::detector($gateway);
+    $server = DetectionFixtures::server(2060, 'Generic');
+
+    $gateway->failLists = true;
+    expect($detector->detect($server, true)->software)->toBe(ServerSoftware::Unknown);
+
+    $gateway->failLists = false;
+    $this->travel(2)->minutes();
+    expect($detector->detect($server, true)->software)->toBe(ServerSoftware::Spigot);
+
+    // A complete result stays for the whole time.
+    $gateway->files = [];
+    $gateway->directories = [];
+    $this->travel(2)->minutes();
+    expect($detector->detect($server, true)->software)->toBe(ServerSoftware::Spigot);
+});

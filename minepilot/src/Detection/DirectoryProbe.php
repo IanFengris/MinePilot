@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace MinePilot\Detection;
 
 use App\Models\Server;
+use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Server\Contracts\ServerGateway;
 use Throwable;
 
@@ -64,8 +65,9 @@ final class DirectoryProbe
             }
 
             return $names;
-        } catch (Throwable) {
-            $this->failures++;
+        } catch (Throwable $e) {
+            // A folder that does not exist is an answer, not a failure.
+            $this->failures += $e instanceof GatewayFailure && $e->reason === 'not_found' ? 0 : 1;
 
             return [];
         }

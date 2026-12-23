@@ -10,9 +10,9 @@ namespace MinePilot\Detection;
 use App\Models\Server;
 use MinePilot\Detection\Dto\InstalledContent;
 use MinePilot\Enums\ServerSoftware;
+use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Server\Dto\FileEntry;
-use Throwable;
 
 /**
  * Lists installed plugins, mods and packs from directory listings and file names only
@@ -101,8 +101,9 @@ final class InstalledContentScanner
     {
         try {
             return $this->gateway->listDirectory($server, $dir);
-        } catch (Throwable) {
-            return [];
+        } catch (GatewayFailure $e) {
+            // Only a missing folder means "nothing installed"; an unreachable node must not look like that.
+            return $e->reason === 'not_found' ? [] : throw $e;
         }
     }
 }

@@ -8,6 +8,7 @@ declare(strict_types=1);
 use MinePilot\Detection\ContentKind;
 use MinePilot\Detection\InstalledContentScanner;
 use MinePilot\Enums\ServerSoftware;
+use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Tests\Fakes\FakeServerGateway;
 use MinePilot\Tests\Unit\Detection\DetectionFixtures;
 
@@ -68,4 +69,12 @@ test('test_without_read_permission_no_file_names_are_returned', function () {
 
 test('test_missing_content_folder_gives_an_empty_list', function () {
     expect(contentScanner(new FakeServerGateway())->scan(DetectionFixtures::server(3008), true, ServerSoftware::Paper))->toBe([]);
+});
+
+test('test_an_unreachable_node_is_not_an_empty_server', function () {
+    $gateway = new FakeServerGateway();
+    $gateway->failLists = true;
+
+    expect(fn () => contentScanner($gateway)->scan(DetectionFixtures::server(3009), true, ServerSoftware::Paper))
+        ->toThrow(GatewayFailure::class);
 });

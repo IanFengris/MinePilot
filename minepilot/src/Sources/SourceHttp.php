@@ -10,6 +10,7 @@ namespace MinePilot\Sources;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use MinePilot\Exceptions\WebFetchFailed;
 
 /**
  * The one place the content sources call their (fixed, trusted-host) JSON APIs.
@@ -29,7 +30,9 @@ final class SourceHttp
     /**
      * @param  array<string, mixed>  $query
      * @param  array<string, string>  $headers
-     * @return array<mixed>|null decoded JSON, or null when the request failed
+     * @return array<mixed>|null decoded JSON, or null when the source does not know the address
+     *
+     * @throws WebFetchFailed when the source did not answer properly
      */
     public function getJson(string $url, array $query = [], array $headers = []): ?array
     {
@@ -42,13 +45,14 @@ final class SourceHttp
         } catch (ConnectionException $e) {
             Log::channel((string) config('minepilot.log_channel'))->warning('MinePilot content source unreachable', ['host' => (string) parse_url($url, PHP_URL_HOST), 'exception' => $e::class]);
 
-            return null;
+            throw new WebFetchFailed('source_failed');
         }
 
         if (! $response->successful()) {
             Log::channel((string) config('minepilot.log_channel'))->warning('MinePilot content source error', ['host' => (string) parse_url($url, PHP_URL_HOST), 'status' => $response->status()]);
 
-            return null;
+            // Unknown project or malformed id; anything else (outage, rate limit) must not look like "no results".
+            return in_array($response->status(), [400, 404], true) ? null : throw new WebFetchFailed('source_failed');
         }
 
         $json = $response->json();

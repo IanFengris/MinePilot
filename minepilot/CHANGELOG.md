@@ -56,6 +56,10 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
   when a file could not be deleted.
 - An edit that grows over the size limit through Windows line endings is refused before anything is written.
 - A fast restart is no longer reported as unconfirmed.
+- A plugin source or node that does not answer is reported as such, not as "no results" or "no plugins installed", and
+  the detected server software is checked again after a minute instead of ten.
+- The AI is told which of the files it asked for could not be requested.
+- Users who still have to set up required two-factor authentication can no longer upload attachments or read the status.
 - CurseForge: Quilt servers also find Fabric mods, and files named like `[1.20.1] Mod.jar` are no longer skipped.
 - "Sign in with ChatGPT" works when the panel's clock is a few seconds slow.
 - A chat no longer stays on "running" when the queue is not available or a background job fails, and it keeps

@@ -32,11 +32,25 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - A ChatGPT sign-in becomes the default connection when the user has none.
 - Automatic compaction counts the messages added since the last AI answer.
 - The release zip contains only files tracked by git.
+- A damaged snapshot is refused before a rollback writes anything, and undoing a rollback of several files no longer
+  reports a conflict that is not there.
+- A backup restore that the node does not accept no longer leaves the server in "restoring".
+- A restart counts as done only when the old process really ended. MinePilot waits up to 180 seconds for it
+  (`power_verify_timeout_seconds`; `power_restart_grace_seconds` is gone).
+- Long plan titles in Cyrillic, Chinese and similar scripts no longer make the automatic backup step fail.
+- Changing a server's egg no longer enables MinePilot for the new egg by mistake.
 - Software detection looks at the egg's startup commands when a server has no startup command of its own.
 
 ### Security
 - Path and URL guards, secret redaction, access checks at propose, approve and execute. See `docs/security.md`.
 - The plan card shows the project and the full download URL of an install.
+- Files, plugins and archives that changed after the plan was made are not deleted, removed or unpacked any more.
+- Files on one server can no longer enable MinePilot for every server of an egg: only eggs whose name, tags, image or
+  startup command point to Minecraft are enabled automatically. Mappings that were already created are not changed.
+- Secret redaction also covers commented-out settings, lists, multi-line and inline values, passwords in URLs, Discord
+  webhooks, bearer tokens and `.txt`, `.xml`, `.hocon`, `.json5`, `.jsonc` and `.sk` files. The AI cannot rewrite a file that
+  contains a redacted value, so it can edit fewer files.
+- Paths the user excluded are hidden from directory lists, file search and the console log.
 - A change whose diff is too long to show in full is refused instead of cut.
 - The AI can only open addresses the user pasted or MinePilot's own web search returned.
 - Exclusions also block deleting, renaming or extracting into a folder that holds an excluded path.

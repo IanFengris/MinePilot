@@ -27,10 +27,13 @@ in [testing.md](testing.md) has passed too.
 
 ## Secret redaction
 
-Before text goes to the AI, values of keys that look secret (`password`, `secret`, `token`, `api_key`,
-`rcon.password`, forwarding and management secrets) are replaced in `.properties`, `.conf`, `.cfg`, `.yml`,
-`.yaml`, `.toml`, `.json`, `.env` and `.ini` files and their backup copies (such as `.bak` or `.old`). `sk-…` keys, `ghp_…` tokens and JWTs are replaced anywhere, and Velocity's
-`forwarding.secret` is hidden completely.
+Before text goes to the AI, values of keys that look secret (`password`, `pwd`, `secret`, `token`, `credential`,
+`api_key`, `access_key`, `private_key`) are replaced in `.properties`, `.conf`, `.cfg`, `.yml`, `.yaml`, `.toml`,
+`.json`, `.json5`, `.jsonc`, `.hocon`, `.xml`, `.txt`, `.sk`, `.env` and `.ini` files and their backup copies (such as `.bak` or
+`.old`), also when the setting is commented out. `sk-…` keys, `ghp_…` tokens, JWTs, bearer tokens, passwords in URLs
+and Discord webhooks are replaced anywhere, and Velocity's `forwarding.secret` is hidden completely.
+
+The AI cannot rewrite a file that contains a replaced value, because it would overwrite the real secret.
 
 ## Where data goes
 
@@ -44,6 +47,8 @@ Before text goes to the AI, values of keys that look secret (`password`, `secret
 ## Known limits
 
 - Redaction is pattern based. It can miss secrets with unusual names or formats, and secrets in binary files.
+- A plan notices when a file it deletes, removes or unpacks changed after the preview. For a folder it notices only
+  added, removed or renamed entries directly inside, not edits to files in it; the full backup covers those.
 - The diff on a plan card shows the **unredacted** file to the approving user.
 - The AI can be misled by text in files, logs or web pages (prompt injection). It can only open addresses that you
   pasted into the chat or that MinePilot's own web search returned, but search queries themselves are sent without

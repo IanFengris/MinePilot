@@ -65,7 +65,7 @@ final class DetectionFixtures
     }
 
     /** @param array<string, string> $variables env name => value */
-    public static function server(int $id, string $eggName = 'Generic', array $variables = [], int $eggId = 0): Server
+    public static function server(int $id, string $eggName = 'Minecraft Java', array $variables = [], int $eggId = 0): Server
     {
         $egg = (new Egg())->forceFill(['id' => $eggId ?: $id, 'name' => $eggName, 'tags' => [], 'docker_images' => [], 'startup_commands' => ['Default' => 'java -jar server.jar']]);
         $server = (new Server())->forceFill(['id' => $id, 'egg_id' => $egg->id, 'startup' => 'java -jar server.jar', 'image' => 'java_21']);

@@ -150,3 +150,25 @@ test('test_egg_metadata_alone_creates_the_mapping_without_file_access', function
         ->and($store->mappings[2013]->detected_automatically)->toBeTrue()
         ->and($resolver->isEnabled(DetectionFixtures::server(2014, 'Some Game')))->toBeFalse();
 });
+
+test('test_files_of_one_server_never_enable_a_non_minecraft_egg', function (array $files) {
+    $store = new InMemoryEggMappingStore();
+    $gateway = new MinePilot\Tests\Fakes\FakeServerGateway();
+    foreach ($files as $file) {
+        $gateway->put($file, 'x');
+    }
+
+    DetectionFixtures::detector($gateway, $store)->detect(DetectionFixtures::server(2020, 'NodeJS Bot'), false);
+
+    expect($store->mappings[2020]->enabled)->toBeFalse();
+})->with([[['config.yml', 'modules/ping.js']], [['spigot.yml']]]);
+
+test('test_a_new_egg_is_not_judged_by_the_cached_result_of_the_old_one', function () {
+    $store = new InMemoryEggMappingStore();
+    $detector = DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway(), $store);
+
+    $detector->detect(DetectionFixtures::server(2021, 'Paper', [], 3001), false);
+    $detector->detect(DetectionFixtures::server(2021, 'Velocity', [], 3002), false);
+
+    expect($store->mappings[3002]->software)->toBe(ServerSoftware::Velocity);
+});

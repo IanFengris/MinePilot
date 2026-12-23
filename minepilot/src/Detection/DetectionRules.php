@@ -50,6 +50,12 @@ final class DetectionRules
         return $this->rules;
     }
 
+    /** Whether the egg itself (name, tags, images, startup) says Minecraft; files can be anything a user uploads. */
+    public function isMinecraftEgg(EggFacts $facts): bool
+    {
+        return str_contains($facts->haystack(), 'minecraft') || $this->byEgg($facts) !== null;
+    }
+
     /**
      * Finds the software. Order of evidence: files in the root, then egg metadata, then a lone
      * server.properties (= Vanilla). Returns Unknown when nothing matches.

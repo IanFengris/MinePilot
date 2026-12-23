@@ -65,10 +65,10 @@ final class CacheKeys
         return self::PREFIX.':models:'.$userId.':'.$provider;
     }
 
-    /** Cached Minecraft detection result for one server. */
-    public static function detection(int $serverId): string
+    /** Cached Minecraft detection result for one server with its current egg. */
+    public static function detection(int $serverId, int $eggId): string
     {
-        return self::PREFIX.':detection:'.$serverId;
+        return self::PREFIX.':detection:'.$serverId.':'.$eggId;
     }
 
     /** Lock serialising the agent loop of one conversation. */

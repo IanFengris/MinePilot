@@ -28,7 +28,8 @@ verify it, and reports of what breaks are welcome.
 
 Supported server software: Vanilla, Paper, Spigot, Purpur, Fabric, Forge, NeoForge, Quilt, Velocity,
 BungeeCord/Waterfall, Bedrock Dedicated Server and PocketMine-MP. Eggs that are not recognised stay disabled
-until an admin maps them.
+until an admin maps them. An egg is recognised by its name, tags, image or startup command,
+not by the files of a server.
 
 ## Requirements
 

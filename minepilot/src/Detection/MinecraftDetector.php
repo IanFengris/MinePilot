@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use MinePilot\Detection\Contracts\EggMappingStore;
 use MinePilot\Detection\Dto\DetectedServer;
+use MinePilot\Enums\ServerSoftware;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Support\CacheKeys;
 
@@ -44,7 +45,7 @@ final class MinecraftDetector
     {
         $minutes = (int) config('minepilot.detection_cache_minutes', self::DEFAULT_CACHE_MINUTES);
         $data = Cache::remember(
-            CacheKeys::detection((int) $server->id),
+            CacheKeys::detection((int) $server->id, (int) $server->egg_id),
             now()->addMinutes($minutes),
             fn (): array => $this->build($server)->toArray(),
         );
@@ -53,7 +54,9 @@ final class MinecraftDetector
 
         // Outside the cache so a deleted mapping is recreated and an automatic Unknown one is upgraded.
         if ($server->egg_id !== null) {
-            $this->mappings->createIfMissing((int) $server->egg_id, $detected->software);
+            // SECURITY: a mapping counts for every server of the egg, so one server's files alone never enable it.
+            $isMinecraft = $this->rules->isMinecraftEgg($this->metadata->facts($server));
+            $this->mappings->createIfMissing((int) $server->egg_id, $isMinecraft ? $detected->software : ServerSoftware::Unknown);
         }
 
         // Applied after the cache so an admin's edit takes effect at once.
@@ -65,7 +68,7 @@ final class MinecraftDetector
     /** Drops the cached result, e.g. after the server software was changed. */
     public function forget(Server $server): void
     {
-        Cache::forget(CacheKeys::detection((int) $server->id));
+        Cache::forget(CacheKeys::detection((int) $server->id, (int) $server->egg_id));
     }
 
     private function build(Server $server): DetectedServer

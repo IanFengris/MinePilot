@@ -8,11 +8,16 @@ declare(strict_types=1);
 namespace MinePilot\Tests\Feature\Server;
 
 use App\Models\Backup;
+use App\Models\BackupHost;
 use App\Models\Server;
+use App\Models\User;
+use App\Repositories\Daemon\DaemonBackupRepository;
 use App\Services\Backups\DownloadLinkService;
 use App\Services\Backups\InitiateBackupService;
 use App\Services\Backups\ServerRestoreService;
+use Illuminate\Http\Client\ConnectionException;
 use Mockery;
+use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Server\DaemonErrorMapper;
 use MinePilot\Server\DaemonRepositories;
 use MinePilot\Server\PelicanBackupGateway;
@@ -44,6 +49,28 @@ final class PelicanBackupGatewayTest extends FeatureTestCase
 
         $this->assertSame('u3', $info->uuid);
         $this->assertFalse($info->isCompleted);
+    }
+
+    public function test_a_restore_the_node_did_not_take_frees_the_server_again(): void
+    {
+        $server = Server::factory()->create();
+        $host = BackupHost::query()->first() ?? BackupHost::query()->create(['name' => 'w', 'schema' => 'wings', 'configuration' => []]);
+        $backup = Backup::factory()->create(['server_id' => $server->id, 'backup_host_id' => $host->id, 'completed_at' => now(), 'is_successful' => true]);
+        $daemon = Mockery::mock(DaemonBackupRepository::class);
+        $daemon->shouldReceive('restore')->once()->andThrow(new ConnectionException('down'));
+        $repositories = Mockery::mock(DaemonRepositories::class);
+        $repositories->shouldReceive('backups')->andReturn($daemon);
+        $links = Mockery::mock(DownloadLinkService::class);
+        $links->shouldReceive('handle')->andReturn('https://node.example/backup');
+        $gateway = new PelicanBackupGateway($repositories, new DaemonErrorMapper(), Mockery::mock(InitiateBackupService::class), $links, app(ServerRestoreService::class));
+
+        try {
+            $gateway->restore($server, (string) $backup->uuid, User::query()->findOrFail($server->owner_id));
+            $this->fail('The restore must report the failure.');
+        } catch (GatewayFailure) {
+            $this->assertNull($server->fresh()->status);
+            $this->assertNull($server->status);
+        }
     }
 
     private function gateway(InitiateBackupService $initiate): PelicanBackupGateway

@@ -238,7 +238,7 @@ return [
     'plan_max_exclusions' => 50,
     'plan_command_max_length' => 1000,
 
-    // Longest name (bytes) of a backup the AI may create.
+    // Longest name (characters) of a backup the AI may create.
     'backup_name_max_length' => 100,
 
     // Longest unified diff (bytes) stored on the plan card; a step with a longer diff is refused.
@@ -248,11 +248,10 @@ return [
     // Plans (newest first) kept in a conversation's history.
     'plan_history_limit' => 20,
 
-    // Power steps: seconds between two state checks, longest wait for the target state,
-    // and grace period after a restart before the state is trusted.
+    // Power steps: seconds between two state checks, and longest wait for the target state (a restart
+    // includes stopping and starting).
     'power_poll_interval_seconds' => 1,
-    'power_verify_timeout_seconds' => 30,
-    'power_restart_grace_seconds' => 5,
+    'power_verify_timeout_seconds' => 180,
 
     // content_install: versions requested from the source when looking up the approved version
     // (Modrinth allows at most 100). Larger than the list the AI saw, so older versions resolve too.

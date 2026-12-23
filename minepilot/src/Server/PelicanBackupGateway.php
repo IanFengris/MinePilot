@@ -18,6 +18,7 @@ use App\Services\Backups\ServerRestoreService;
 use Carbon\CarbonImmutable;
 use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Server\Dto\BackupInfo;
+use Throwable;
 
 /**
  * Backup half of the Pelican gateway: lists, creates and restores Pelican backups.
@@ -70,7 +71,14 @@ final class PelicanBackupGateway
             $url = $this->downloadLinks->handle($backup, $actor);
             // Same as Pelican: block other panel actions while the node restores.
             $server->update(['status' => ServerState::RestoringBackup]);
-            $this->repositories->backups($server)->restore($backup, $url, false);
+            try {
+                $this->repositories->backups($server)->restore($backup, $url, false);
+            } catch (Throwable $e) {
+                // The node did not take the job, so nobody else would ever clear the status.
+                Server::query()->whereKey($server->id)->where('status', ServerState::RestoringBackup)->update(['status' => null]);
+                $server->refresh();
+                throw $e;
+            }
         }));
     }
 

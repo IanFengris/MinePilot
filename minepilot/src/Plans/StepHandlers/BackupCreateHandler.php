@@ -59,7 +59,7 @@ final class BackupCreateHandler implements StepHandler
     {
         $name = StepParams::of($step)->allowOnly(self::PARAMS)->string('name');
 
-        if (strlen($name) > (int) config('minepilot.backup_name_max_length')) {
+        if (mb_strlen($name) > (int) config('minepilot.backup_name_max_length')) {
             throw new InvalidPlan('param_too_long', ['param' => 'name']);
         }
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {

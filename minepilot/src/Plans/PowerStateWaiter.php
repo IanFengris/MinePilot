@@ -22,10 +22,12 @@ final class PowerStateWaiter
     private const STATE_RUNNING = 'running';
     private const STATE_OFFLINE = 'offline';
 
+    /** Seen only when the old process ends; "missing" is not one of them, it also means the node did not answer. */
+    private const STATES_DOWN = ['stopping', self::STATE_OFFLINE, 'starting'];
+
     /** Used when the matching config key is missing. */
-    private const DEFAULT_TIMEOUT_SECONDS = 30;
+    private const DEFAULT_TIMEOUT_SECONDS = 180;
     private const DEFAULT_INTERVAL_SECONDS = 1;
-    private const DEFAULT_RESTART_GRACE_SECONDS = 5;
 
     public function __construct(
         private readonly ServerGateway $gateway,
@@ -38,31 +40,22 @@ final class PowerStateWaiter
     {
         $interval = max(1, (int) config('minepilot.power_poll_interval_seconds', self::DEFAULT_INTERVAL_SECONDS));
         $timeout = (int) config('minepilot.power_verify_timeout_seconds', self::DEFAULT_TIMEOUT_SECONDS);
-        $elapsed = 0;
-
-        if ($action === PowerAction::Restart) {
-            // A restart first leaves "running"; without this wait the old state would count as success.
-            $grace = (int) config('minepilot.power_restart_grace_seconds', self::DEFAULT_RESTART_GRACE_SECONDS);
-            while ($elapsed < $grace && $this->state($server) === self::STATE_RUNNING) {
-                $this->sleeper->sleep($interval);
-                $elapsed += $interval;
-            }
-        }
-
         $target = $action === PowerAction::Stop ? self::STATE_OFFLINE : self::STATE_RUNNING;
-        while ($this->state($server) !== $target) {
+        // "running" right after a restart is the old process: wait until it went down or its uptime started over.
+        $restarted = $action !== PowerAction::Restart;
+        $uptime = 0;
+
+        for ($elapsed = 0; ; $elapsed += $interval) {
+            $now = $this->gateway->resources($server);
+            $restarted = $restarted || in_array($now->state, self::STATES_DOWN, true) || ($now->isRunning() && $now->uptimeSeconds < $uptime);
+            if ($restarted && $now->state === $target) {
+                return true;
+            }
             if ($elapsed >= $timeout) {
                 return false;
             }
+            $uptime = $now->isRunning() ? $now->uptimeSeconds : $uptime;
             $this->sleeper->sleep($interval);
-            $elapsed += $interval;
         }
-
-        return true;
-    }
-
-    private function state(Server $server): string
-    {
-        return $this->gateway->resources($server)->state;
     }
 }

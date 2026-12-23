@@ -8,6 +8,7 @@ declare(strict_types=1);
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\StepType;
 use MinePilot\Plans\Exceptions\InvalidPlan;
+use MinePilot\Plans\BackupStepInserter;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Plans\ResolvedContent;
 use MinePilot\Plans\StepHandlerRegistry;
@@ -128,8 +129,27 @@ test('test_power_verifies_by_polling_state_and_times_out_as_unverified', functio
     $f->sleeper->total = 0;
     $f->gateway->resources = new ServerResources('running');
     [, $stopped] = runStep($f, StepType::Power, ['action' => 'stop']);
-    expect($stopped)->toBeFalse()->and($f->sleeper->total)->toBe(30);
+    expect($stopped)->toBeFalse()->and($f->sleeper->total)->toBe(180);
 });
+
+test('test_restart_counts_only_when_the_old_process_ended', function (array $states, bool $expected) {
+    $f = F::make();
+    $show = function (int $second) use ($f, $states): void {
+        [$state, $uptime] = $states[min($second, count($states) - 1)];
+        $f->gateway->resources = new ServerResources($state, uptimeSeconds: $uptime);
+    };
+    $show(0);
+    $f->sleeper->onSleep = $show;
+
+    [, $ok] = runStep($f, StepType::Power, ['action' => 'restart']);
+
+    expect($ok)->toBe($expected);
+})->with([
+    'never went down' => [[['running', 500], ['running', 501]], false],
+    'node missed one poll' => [[['running', 500], ['missing', 0], ['running', 502]], false],
+    'slow stop' => [[...array_fill(0, 20, ['running', 500]), ['stopping', 520], ['offline', 0], ['starting', 1], ['running', 9]], true],
+    'fast restart seen by uptime' => [[['running', 500], ['running', 1]], true],
+]);
 
 test('test_backup_create_waits_and_verifies_backup_exists', function () {
     $f = F::make();
@@ -138,6 +158,10 @@ test('test_backup_create_waits_and_verifies_backup_exists', function () {
     expect($ok)->toBeTrue()->and($outcome->backupUuid)->not->toBeNull();
 
     $h = app(StepHandlerRegistry::class)->get(StepType::BackupCreate);
+    $delete = new PlanStep(0, StepType::FileDelete, ['paths' => ['a']], 'r');
+    foreach (['Удалить старые плагины и обновить конфигурацию сервера', str_repeat('字', 60)] as $title) {
+        $h->validate(app(BackupStepInserter::class)->insert([$delete], $f->server, $title)[0], $f->server); // must not throw
+    }
     expect(fn () => $h->validate(new PlanStep(0, StepType::BackupCreate, ['name' => '../bad<name>'], 'r'), $f->server))->toThrow(InvalidPlan::class);
 });
 

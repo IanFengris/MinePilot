@@ -299,3 +299,25 @@ test('test_a_download_without_a_checksum_must_be_an_archive', function (string $
     $fine ? expect($run()[1])->toBeTrue() : expect($run)->toThrow(InvalidPlan::class);
     expect($f->gateway->deleted)->toBe($fine ? [] : ['plugins/x.jar']);
 })->with([["PK\x03\x04jar", true], ['Not found', false]]);
+
+test('test_a_restart_that_is_over_before_the_first_poll_is_seen', function (ServerResources $before) {
+    $f = F::make();
+    $f->gateway->resources = $before;
+    $f->gateway->onPower = fn () => $f->gateway->resources = new ServerResources('running', uptimeSeconds: 1);
+
+    [, $ok] = runStep($f, StepType::Power, ['action' => 'restart']);
+
+    expect($ok)->toBeTrue()->and($f->sleeper->total)->toBe(0);
+})->with([
+    'was running' => [new ServerResources('running', uptimeSeconds: 500)],
+    'was offline' => [new ServerResources('offline')],
+]);
+
+test('test_file_write_refuses_content_that_grows_over_the_limit_with_windows_line_endings', function () {
+    config()->set('minepilot.max_file_read_bytes', 20);
+    $f = F::make();
+    $f->gateway->put('a.yml', "a\r\nb\r\n");
+
+    expect(fn () => runStep($f, StepType::FileWrite, ['path' => 'a.yml', 'content' => str_repeat("a\n", 9)]))->toThrow(InvalidPlan::class)
+        ->and($f->gateway->writeLog)->toBe([]);
+});

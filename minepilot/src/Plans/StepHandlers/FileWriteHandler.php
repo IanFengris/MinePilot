@@ -77,7 +77,7 @@ final class FileWriteHandler implements StepHandler
             // The AI read it with "?" for every byte it cannot see and would write those back.
             throw new InvalidPlan('not_utf8', ['path' => $path]);
         }
-        $diff = $this->diff->unified($path, $old, $this->content($step, $old));
+        $diff = $this->diff->unified($path, $old, $this->content($step, $path, $old));
         $counts = $this->diff->counts($diff);
 
         return new StepPreview(
@@ -88,12 +88,17 @@ final class FileWriteHandler implements StepHandler
     }
 
     /** The AI never sees Windows line endings, so a file that uses them keeps them; else every line would change. */
-    private function content(PlanStep $step, string $old): string
+    private function content(PlanStep $step, string $path, string $old): string
     {
         $new = StepParams::of($step)->string('content', true);
         $windows = str_contains($old, "\r\n") && preg_match('/(?<!\r)\n/', $old) !== 1;
 
-        return $windows && ! str_contains($new, "\r") ? str_replace("\n", "\r\n", $new) : $new;
+        if ($windows && ! str_contains($new, "\r")) {
+            $new = str_replace("\n", "\r\n", $new);
+            $this->files->assertContent($path, $new); // it grew, and verify() must still be able to read it
+        }
+
+        return $new;
     }
 
     public function backupKind(PlanStep $step): BackupKind
@@ -105,7 +110,7 @@ final class FileWriteHandler implements StepHandler
     {
         $params = StepParams::of($step);
         $path = $this->files->path($params->string('path'));
-        $content = $this->content($step, $this->gateway->readFile($server, $path));
+        $content = $this->content($step, $path, $this->gateway->readFile($server, $path));
 
         $this->gateway->writeFile($server, $path, $content);
 

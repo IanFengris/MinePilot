@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace MinePilot\Plans\Contracts;
 
+use MinePilot\Server\Dto\ServerResources;
+
 /** What a handler reports after execute(). Contains no file contents. */
 final readonly class StepOutcome
 {
@@ -15,6 +17,8 @@ final readonly class StepOutcome
         public ?string $afterSha256 = null,
         public string $message = '',
         public ?string $backupUuid = null,
+        /** State right before a restart, so verify() can tell the new process from the old one. */
+        public ?ServerResources $before = null,
     ) {
     }
 }

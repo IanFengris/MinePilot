@@ -21,6 +21,8 @@ use MinePilot\Plans\PlanStep;
 use MinePilot\Plans\PowerStateWaiter;
 use MinePilot\Plans\StepParams;
 use MinePilot\Server\Contracts\ServerGateway;
+use MinePilot\Server\Dto\ServerResources;
+use Throwable;
 
 /**
  * Starts, stops or restarts the server (params: action). Verification polls the power state; if the
@@ -73,14 +75,25 @@ final class PowerHandler implements StepHandler
     public function execute(PlanStep $step, Server $server, ?User $actor = null): StepOutcome
     {
         $action = $this->action($step);
+        $before = $action === PowerAction::Restart ? $this->stateBefore($server) : null;
         $this->gateway->power($server, $action);
 
-        return new StepOutcome(true, null, $action->value);
+        return new StepOutcome(true, null, $action->value, before: $before);
     }
 
     public function verify(PlanStep $step, Server $server, StepOutcome $outcome): bool
     {
-        return $outcome->success && $this->waiter->reaches($server, $this->action($step));
+        return $outcome->success && $this->waiter->reaches($server, $this->action($step), $outcome->before);
+    }
+
+    /** Only makes the check more exact, so a failure here must not stop the restart. */
+    private function stateBefore(Server $server): ?ServerResources
+    {
+        try {
+            return $this->gateway->resources($server);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function action(PlanStep $step): PowerAction

@@ -10,6 +10,7 @@ namespace MinePilot\Plans;
 use App\Models\Server;
 use MinePilot\Enums\PowerAction;
 use MinePilot\Server\Contracts\ServerGateway;
+use MinePilot\Server\Dto\ServerResources;
 
 /**
  * Polls the server's power state until it matches a power action, for at most
@@ -35,15 +36,15 @@ final class PowerStateWaiter
     ) {
     }
 
-    /** True when the server reached the state the action leads to before the timeout. */
-    public function reaches(Server $server, PowerAction $action): bool
+    /** True when the server reached the state the action leads to before the timeout. $before: its state before a restart. */
+    public function reaches(Server $server, PowerAction $action, ?ServerResources $before = null): bool
     {
         $interval = max(1, (int) config('minepilot.power_poll_interval_seconds', self::DEFAULT_INTERVAL_SECONDS));
         $timeout = (int) config('minepilot.power_verify_timeout_seconds', self::DEFAULT_TIMEOUT_SECONDS);
         $target = $action === PowerAction::Stop ? self::STATE_OFFLINE : self::STATE_RUNNING;
         // "running" right after a restart is the old process: wait until it went down or its uptime started over.
-        $restarted = $action !== PowerAction::Restart;
-        $uptime = 0;
+        $restarted = $action !== PowerAction::Restart || $before?->state === self::STATE_OFFLINE;
+        $uptime = $before->uptimeSeconds ?? 0;
 
         for ($elapsed = 0; ; $elapsed += $interval) {
             $now = $this->gateway->resources($server);

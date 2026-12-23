@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -42,7 +43,13 @@ final class ConversationChanges
         );
 
         return array_map(static fn (array $r): ChangeItem => new ChangeItem(
-            $r[0], $r[1], $r[2], $r[3], CarbonImmutable::parse($r[4]), $r[5], $r[6],
+            $r[0],
+            $r[1],
+            $r[2],
+            $r[3],
+            CarbonImmutable::parse($r[4]),
+            $r[5],
+            $r[6],
         ), $rows);
     }
 

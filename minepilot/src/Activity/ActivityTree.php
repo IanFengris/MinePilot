@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -81,7 +82,9 @@ final class ActivityTree
         $failed = count(array_filter($events, static fn (ActivityEvent $e): bool => $e->status === ActivityStatus::Failed));
 
         return new AgentNode(
-            $agentId, $label, $depth,
+            $agentId,
+            $label,
+            $depth,
             $own?->status ?? $this->status($events),
             $own !== null ? $own->durationMs() : $this->duration($events),
             count($events),

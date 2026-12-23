@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -112,8 +113,12 @@ final class SubagentRunner
                 foreach ($state->messages as $index => $message) {
                     if ($message->role === MessageRole::Tool && str_contains($message->text, $marker)) {
                         $state->messages[$index] = new StoredMessage(
-                            $message->id, MessageRole::Tool, __('minepilot::agents.errors.not_started'), $this->clock->now(),
-                            toolCallId: $message->toolCallId, agentId: $message->agentId,
+                            $message->id,
+                            MessageRole::Tool,
+                            __('minepilot::agents.errors.not_started'),
+                            $this->clock->now(),
+                            toolCallId: $message->toolCallId,
+                            agentId: $message->agentId,
                         );
                     }
                 }

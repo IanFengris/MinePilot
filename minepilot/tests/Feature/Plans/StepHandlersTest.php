@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -6,7 +7,6 @@ declare(strict_types=1);
 
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\StepType;
-use MinePilot\Plans\Contracts\StepOutcome;
 use MinePilot\Plans\Exceptions\InvalidPlan;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Plans\ResolvedContent;

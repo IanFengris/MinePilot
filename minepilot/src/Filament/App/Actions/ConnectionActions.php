@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -53,7 +54,10 @@ final class ConnectionActions
                 ? [TextInput::make('base_url')->label(__('minepilot::connections.fields.base_url'))->helperText(__('minepilot::connections.fields.base_url_help'))->placeholder(__('minepilot::connections.fields.base_url_placeholder'))->url()->required()]
                 : [TextInput::make('api_key')->label(__('minepilot::connections.fields.api_key'))->password()->autocomplete('off')->required()])
             ->action(fn (array $data, array $arguments, Action $action) => $this->run($action, fn () => $this->connections->connectWithApiKey(
-                $user(), $this->provider($arguments), (string) ($data['api_key'] ?? ''), $data['base_url'] ?? null,
+                $user(),
+                $this->provider($arguments),
+                (string) ($data['api_key'] ?? ''),
+                $data['base_url'] ?? null,
             ), 'connected'));
     }
 
@@ -89,7 +93,9 @@ final class ConnectionActions
                     ->options(fn (): array => $this->modelOptions($user(), $this->provider($arguments)))->searchable(),
             ])
             ->action(fn (array $data, array $arguments) => $this->run(null, fn () => $this->connections->setDefault(
-                $user(), $this->provider($arguments), $data['model'] ?? null,
+                $user(),
+                $this->provider($arguments),
+                $data['model'] ?? null,
             ), 'default_set'));
     }
 

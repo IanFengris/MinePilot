@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -55,7 +56,7 @@ final class ChatFixture
         app()->bind(ResumesAgent::class, AgentResumer::class);
         app()->bind(ActivitySink::class, StoreActivitySink::class);
         // The reviewer is another ticket and would call the scripted AI; here every plan is simply fine.
-        app()->bind(PlanReviewer::class, static fn (): PlanReviewer => new class implements PlanReviewer {
+        app()->bind(PlanReviewer::class, static fn (): PlanReviewer => new class () implements PlanReviewer {
             public function review(Plan $plan, User $user): array
             {
                 return ['verdict' => PlanReviewer::VERDICT_OK, 'notes' => []];

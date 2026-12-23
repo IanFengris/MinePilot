@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -20,7 +21,7 @@ use MinePilot\Tools\Content\SourceSelector;
 /** Replaces the registry-backed selector (SourceRegistry is final and reads the database). */
 function selectorFor(ContentSource ...$sources): SourceSelector
 {
-    return new class($sources) extends SourceSelector {
+    return new class ($sources) extends SourceSelector {
         /** @param list<ContentSource> $sources */
         public function __construct(private readonly array $sources)
         {
@@ -71,7 +72,7 @@ test('test_search_content_rejects_unknown_or_disabled_source', function () {
 });
 
 test('test_search_content_reports_a_failing_source_but_keeps_the_others', function () {
-    $broken = new class implements ContentSource {
+    $broken = new class () implements ContentSource {
         public function key(): string
         {
             return 'broken';

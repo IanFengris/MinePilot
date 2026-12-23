@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -16,7 +17,7 @@ final class DirectUrlSourceTest extends SourceTestCase
     /** @param array{status: int, headers: array<array-key, mixed>}|null $response null makes the probe throw UnsafeUrl */
     private function source(?array $response, ?\Closure $onHead = null): DirectUrlSource
     {
-        $probe = new class($response, $onHead) implements HeadProbe {
+        $probe = new class ($response, $onHead) implements HeadProbe {
             public int $calls = 0;
 
             public function __construct(private readonly ?array $response, private readonly ?\Closure $onHead)

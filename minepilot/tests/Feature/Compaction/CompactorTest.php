@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -36,8 +37,10 @@ function seedConversation(ConversationStore $store, int $count, string $firstTex
         $s->readGrants = [new ReadGrant(['/plugins'], CarbonImmutable::parse('2026-01-01T00:00:00Z'))];
         for ($i = 0; $i < $count; $i++) {
             $s->messages[] = new StoredMessage(
-                'm'.$i, $i % 2 === 0 ? MessageRole::User : MessageRole::Assistant,
-                $i === 0 ? $firstText : 'message '.$i, CarbonImmutable::parse('2026-01-01T00:00:00Z'),
+                'm'.$i,
+                $i % 2 === 0 ? MessageRole::User : MessageRole::Assistant,
+                $i === 0 ? $firstText : 'message '.$i,
+                CarbonImmutable::parse('2026-01-01T00:00:00Z'),
             );
         }
     });
@@ -50,8 +53,12 @@ beforeEach(function () {
     $this->adapter = new FakeProviderAdapter();
     $redactor = new SecretRedactor(new RedactionRules());
     $this->compactor = new Compactor(
-        $this->store, new FakeSummaryModel($this->adapter), new TranscriptBuilder($redactor),
-        $redactor, new PromptLibrary(), new Clock(),
+        $this->store,
+        new FakeSummaryModel($this->adapter),
+        new TranscriptBuilder($redactor),
+        $redactor,
+        new PromptLibrary(),
+        new Clock(),
     );
 });
 

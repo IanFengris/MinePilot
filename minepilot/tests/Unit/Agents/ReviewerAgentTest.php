@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -28,7 +29,7 @@ use MinePilot\Tests\Fakes\FakeProviderAdapter;
 /** ReviewerAi backed by the scripted fake provider; records the request it would send. */
 function reviewerAi(FakeProviderAdapter $adapter, bool $connected = true): ReviewerAi
 {
-    return new class($adapter, $connected) implements ReviewerAi {
+    return new class ($adapter, $connected) implements ReviewerAi {
         public function __construct(private FakeProviderAdapter $adapter, private bool $connected)
         {
         }

@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -91,9 +92,16 @@ final class Compactor
                 $state->summary = $summary;
                 $state->summarizedUntil = $until;
                 $state->activity[] = new ActivityEvent(
-                    (string) Str::uuid(), self::MAIN_AGENT, null, ActivityType::Compaction,
-                    __('minepilot::compaction.event.title'), ActivityStatus::Completed, $startedAt, $this->clock->now(),
-                    null, __('minepilot::compaction.event.output', ['count' => $until - $from]),
+                    (string) Str::uuid(),
+                    self::MAIN_AGENT,
+                    null,
+                    ActivityType::Compaction,
+                    __('minepilot::compaction.event.title'),
+                    ActivityStatus::Completed,
+                    $startedAt,
+                    $this->clock->now(),
+                    null,
+                    __('minepilot::compaction.event.output', ['count' => $until - $from]),
                 );
             });
         } catch (StaleCompaction) {

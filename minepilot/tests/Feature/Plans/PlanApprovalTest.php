@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -206,7 +207,7 @@ test('test_ask_mode_cannot_create_a_plan', function () {
 
 test('test_reviewer_notes_are_stored_on_the_plan', function () {
     $f = F::make();
-    app()->instance(PlanReviewer::class, new class implements PlanReviewer {
+    app()->instance(PlanReviewer::class, new class () implements PlanReviewer {
         public function review(Plan $plan, \App\Models\User $user): array
         {
             return ['verdict' => 'concerns', 'notes' => []];
@@ -269,7 +270,7 @@ test('test_cancel_open_plans_when_switching_to_ask', function () {
 
 test('test_the_reviewer_gets_no_diff_of_a_file_without_a_read_grant', function () {
     $f = F::make();
-    $reviewer = new class implements PlanReviewer {
+    $reviewer = new class () implements PlanReviewer {
         public ?Plan $seen = null;
 
         public function review(Plan $plan, \App\Models\User $user): array
@@ -285,8 +286,11 @@ test('test_the_reviewer_gets_no_diff_of_a_file_without_a_read_grant', function (
     expect($reviewer->seen->steps[0]->preview->diff)->toBe(__('minepilot::plans.reviewer.diff_withheld'))
         ->and($plan->steps[0]->preview->diff)->toContain('-a: 1');
 
-    app(ConversationStore::class)->update($f->user->id, $f->server->id,
-        fn ($s) => $s->readGrants[] = new MinePilot\Conversation\ReadGrant(['plugins'], Carbon\CarbonImmutable::now()));
+    app(ConversationStore::class)->update(
+        $f->user->id,
+        $f->server->id,
+        fn ($s) => $s->readGrants[] = new MinePilot\Conversation\ReadGrant(['plugins'], Carbon\CarbonImmutable::now())
+    );
     proposed($f);
     expect($reviewer->seen->steps[0]->preview->diff)->toContain('-a: 1');
 });

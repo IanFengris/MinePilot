@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -62,8 +63,17 @@ final class PlanService
         // Folder targets and install paths need the server, so this runs outside the lock (PlanExecutor checks again).
         $this->checker->assertNotExcluded($steps, Exclusions::merge($known, $parsed->exclusions), $server);
 
-        $plan = new Plan((string) Str::uuid(), $parsed->title, $steps, $parsed->exclusions,
-            PlanStatus::AwaitingApproval, '', [], $user->id, $this->clock->now());
+        $plan = new Plan(
+            (string) Str::uuid(),
+            $parsed->title,
+            $steps,
+            $parsed->exclusions,
+            PlanStatus::AwaitingApproval,
+            '',
+            [],
+            $user->id,
+            $this->clock->now()
+        );
         $plan = $plan->withHash($this->hasher->hash($plan))->withReviewerNotes($this->reviewNotes($this->forReviewer($plan, $user, $server, $ref), $user));
 
         $saved = $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $plan, $parsed): void {

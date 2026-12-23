@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -103,9 +104,15 @@ final class RollbackService
         }
 
         $record = $this->records->open(
-            $server, $user, $change->plan_hash, $change->step_index, $change->step_type, $change->target_path,
+            $server,
+            $user,
+            $change->plan_hash,
+            $change->step_index,
+            $change->step_type,
+            $change->target_path,
             __('minepilot::history.rollback.summary', ['summary' => $change->summary]),
-            (string) Str::uuid(), null,
+            (string) Str::uuid(),
+            null,
         );
 
         try {

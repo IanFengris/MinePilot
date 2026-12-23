@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -42,8 +43,17 @@ final readonly class ActivityEvent
         ?Usage $usage = null,
     ): self {
         return new self(
-            $this->id, $this->agentId, $this->parentAgentId, $this->type, $this->title, $status,
-            $this->startedAt, $endedAt, $this->input, $output ?? $this->output, $usage ?? $this->usage,
+            $this->id,
+            $this->agentId,
+            $this->parentAgentId,
+            $this->type,
+            $this->title,
+            $status,
+            $this->startedAt,
+            $endedAt,
+            $this->input,
+            $output ?? $this->output,
+            $usage ?? $this->usage,
             $this->citations,
         );
     }

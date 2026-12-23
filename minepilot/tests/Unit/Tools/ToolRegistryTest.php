@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -26,8 +27,13 @@ use MinePilot\Tools\ToolRegistry;
 function summaryTool(ToolFixtures $f): GetServerSummaryTool
 {
     return new GetServerSummaryTool(
-        $f->support, $f->gateway, $f->detector, $f->scanner, $f->reads,
-        new ServerSummaryFormatter(), new InstalledContentFormatter(),
+        $f->support,
+        $f->gateway,
+        $f->detector,
+        $f->scanner,
+        $f->reads,
+        new ServerSummaryFormatter(),
+        new InstalledContentFormatter(),
     );
 }
 
@@ -79,7 +85,13 @@ test('test_summary_survives_unreachable_resources', function () {
     $broken = Mockery::mock(ServerGateway::class);
     $broken->shouldReceive('resources')->andThrow(new GatewayFailure('unreachable'));
     $tool = new GetServerSummaryTool(
-        $f->support, $broken, $f->detector, $f->scanner, $f->reads, new ServerSummaryFormatter(), new InstalledContentFormatter(),
+        $f->support,
+        $broken,
+        $f->detector,
+        $f->scanner,
+        $f->reads,
+        new ServerSummaryFormatter(),
+        new InstalledContentFormatter(),
     );
 
     expect($tool->run($f->context(), [])->forAi)->toContain('unavailable');

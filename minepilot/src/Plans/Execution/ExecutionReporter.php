@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -40,9 +41,16 @@ final class ExecutionReporter
     public function step(ExecutionRequest $request, PlanStep $step, ActivityStatus $status, CarbonImmutable $startedAt, ?string $output = null): void
     {
         $event = new ActivityEvent(
-            (string) Str::uuid(), 'main', null, ActivityType::PlanStep,
+            (string) Str::uuid(),
+            'main',
+            null,
+            ActivityType::PlanStep,
             __('minepilot::history.execution.activity_step', ['index' => $step->index + 1, 'type' => $step->type->label()]),
-            $status, $startedAt, $this->clock->now(), null, $output,
+            $status,
+            $startedAt,
+            $this->clock->now(),
+            null,
+            $output,
         );
 
         $this->mutate($request, static function (ConversationState $state) use ($event): void {
@@ -88,8 +96,16 @@ final class ExecutionReporter
         $now = $this->clock->now();
         $reason = __('minepilot::history.errors.unexpected');
         $event = new ActivityEvent(
-            (string) Str::uuid(), 'main', null, ActivityType::PlanStep,
-            __('minepilot::history.execution.activity_abandoned'), ActivityStatus::Failed, $now, $now, null, $reason,
+            (string) Str::uuid(),
+            'main',
+            null,
+            ActivityType::PlanStep,
+            __('minepilot::history.execution.activity_abandoned'),
+            ActivityStatus::Failed,
+            $now,
+            $now,
+            null,
+            $reason,
         );
         $message = new StoredMessage((string) Str::uuid(), MessageRole::Assistant, $reason, $now);
 

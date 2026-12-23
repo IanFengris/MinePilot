@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -13,8 +14,17 @@ use MinePilot\Plans\PlanStep;
 
 function hashPlan(array $params = ['path' => 'a.yml', 'content' => 'x'], ?string $base = 'abc', array $exclusions = []): Plan
 {
-    return new Plan('p', 'Title', [new PlanStep(0, StepType::FileWrite, $params, 'r', baseSha256: $base)], $exclusions,
-        PlanStatus::AwaitingApproval, '', [], 1, CarbonImmutable::now());
+    return new Plan(
+        'p',
+        'Title',
+        [new PlanStep(0, StepType::FileWrite, $params, 'r', baseSha256: $base)],
+        $exclusions,
+        PlanStatus::AwaitingApproval,
+        '',
+        [],
+        1,
+        CarbonImmutable::now()
+    );
 }
 
 test('test_hash_is_stable_and_ignores_key_order_title_status_and_execution_id', function () {

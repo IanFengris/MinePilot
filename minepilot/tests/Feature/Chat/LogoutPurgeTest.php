@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -47,7 +48,12 @@ test('test_a_job_that_was_running_at_logout_ends_without_a_trace', function () {
 
     app(PurgeConversationsOnLogout::class)->handle(new Logout('web', $f->user));
     $outcome = app(MinePilot\Agents\AgentOrchestrator::class)->step(
-        $f->user->id, $f->server->id, $stateBefore->id, $stateBefore->runId, 'main', MinePilot\Enums\AgentRole::Main,
+        $f->user->id,
+        $f->server->id,
+        $stateBefore->id,
+        $stateBefore->runId,
+        'main',
+        MinePilot\Enums\AgentRole::Main,
     );
 
     expect($outcome)->toBe(MinePilot\Agents\StepOutcome::Stopped)

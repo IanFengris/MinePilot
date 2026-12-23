@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -84,8 +85,16 @@ final readonly class OAuthCredentials
     public function markedForReauth(): self
     {
         return new self(
-            $this->clientId, $this->accessToken, $this->refreshToken, $this->idToken, $this->expiresAt,
-            $this->email, $this->subject, $this->scopes, $this->hostId, true,
+            $this->clientId,
+            $this->accessToken,
+            $this->refreshToken,
+            $this->idToken,
+            $this->expiresAt,
+            $this->email,
+            $this->subject,
+            $this->scopes,
+            $this->hostId,
+            true,
         );
     }
 

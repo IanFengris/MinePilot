@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -72,14 +73,22 @@ final class ForcedStop
             $answered[$message->toolCallId] = true;
             if (str_contains($message->text, $placeholder)) {
                 $state->messages[$index] = new StoredMessage(
-                    $message->id, MessageRole::Tool, $text, $message->createdAt, toolCallId: $message->toolCallId,
+                    $message->id,
+                    MessageRole::Tool,
+                    $text,
+                    $message->createdAt,
+                    toolCallId: $message->toolCallId,
                 );
             }
         }
         foreach ($calls as $call) {
             if (! isset($answered[$call->id])) {
                 $state->messages[] = new StoredMessage(
-                    (string) Str::uuid(), MessageRole::Tool, $text, $this->clock->now(), toolCallId: $call->id,
+                    (string) Str::uuid(),
+                    MessageRole::Tool,
+                    $text,
+                    $this->clock->now(),
+                    toolCallId: $call->id,
                 );
             }
         }

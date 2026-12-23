@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -98,7 +99,10 @@ final class PlanStepChecker
         if ($step->type === StepType::ContentInstall && $server !== null) {
             $params = StepParams::of($step);
             $paths[] = $this->guard->assertAllowed($this->content->resolve(
-                $server, $params->string('source'), $params->string('project_id'), $params->string('version_id'),
+                $server,
+                $params->string('source'),
+                $params->string('project_id'),
+                $params->string('version_id'),
             )->path());
         }
         foreach ($paths as $path) {

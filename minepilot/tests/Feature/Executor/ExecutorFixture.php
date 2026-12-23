@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -72,13 +73,27 @@ final class ExecutorFixture
     {
         $state = $this->store->update($this->user->id, $this->server->id, function (ConversationState $s) use ($steps): void {
             $s->plans['plan-1'] = new Plan(
-                'plan-1', 'Test plan', $steps, [], PlanStatus::Approved, $this->planHash, [],
-                $this->user->id, CarbonImmutable::now(), $this->executionId,
+                'plan-1',
+                'Test plan',
+                $steps,
+                [],
+                PlanStatus::Approved,
+                $this->planHash,
+                [],
+                $this->user->id,
+                CarbonImmutable::now(),
+                $this->executionId,
             );
             $s->runStatus = RunStatus::Executing;
         });
         $this->request = new ExecutionRequest(
-            $this->user->id, $this->server->id, $state->id, $state->runId, 'plan-1', $this->planHash, $this->executionId,
+            $this->user->id,
+            $this->server->id,
+            $state->id,
+            $state->runId,
+            'plan-1',
+            $this->planHash,
+            $this->executionId,
         );
 
         return $this;
@@ -87,8 +102,13 @@ final class ExecutorFixture
     public static function writeStep(int $index, string $path, string $content, ?string $oldContent): PlanStep
     {
         return new PlanStep(
-            $index, StepType::FileWrite, ['path' => $path, 'content' => $content], 'test', RiskLevel::Low,
-            null, $oldContent === null ? null : hash('sha256', $oldContent),
+            $index,
+            StepType::FileWrite,
+            ['path' => $path, 'content' => $content],
+            'test',
+            RiskLevel::Low,
+            null,
+            $oldContent === null ? null : hash('sha256', $oldContent),
         );
     }
 

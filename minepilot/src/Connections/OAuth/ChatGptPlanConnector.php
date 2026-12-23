@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -78,9 +79,15 @@ final class ChatGptPlanConnector implements OAuthConnector
         $identity = $this->verifier->verify((string) $tokens->idToken, $this->discovery->jwks(), $clientId, $pending->nonce);
 
         return $this->save($user, new OAuthCredentials(
-            $clientId, $tokens->accessToken, (string) $tokens->refreshToken, $tokens->idToken,
-            $this->clock->timestamp() + $tokens->expiresIn, $identity->email, $identity->subject,
-            $scopes, $pending->hostId,
+            $clientId,
+            $tokens->accessToken,
+            (string) $tokens->refreshToken,
+            $tokens->idToken,
+            $this->clock->timestamp() + $tokens->expiresIn,
+            $identity->email,
+            $identity->subject,
+            $scopes,
+            $pending->hostId,
         ));
     }
 

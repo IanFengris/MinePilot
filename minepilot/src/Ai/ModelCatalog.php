@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -91,8 +92,12 @@ final class ModelCatalog
     private function fromArray(array $data): ModelInfo
     {
         return new ModelInfo(
-            (string) $data['id'], (string) $data['label'], ModelTier::from((string) $data['tier']),
-            (int) $data['context'], (bool) $data['images'], (bool) $data['tools'],
+            (string) $data['id'],
+            (string) $data['label'],
+            ModelTier::from((string) $data['tier']),
+            (int) $data['context'],
+            (bool) $data['images'],
+            (bool) $data['tools'],
         );
     }
 }

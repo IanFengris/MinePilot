@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -50,11 +51,16 @@ final class StepRunner
         $handler = $this->handlers->get($step->type);
         $paths = $handler->paths($step);
         $record = $this->records->open(
-            $server, $user, $request->planHash, $step->index, $step->type,
+            $server,
+            $user,
+            $request->planHash,
+            $step->index,
+            $step->type,
             // SECURITY/consistency: the normalised path, the same spelling FileSnapshot.path uses (S11).
             $paths === [] ? null : $this->guard->assertAllowed($paths[array_key_last($paths)]),
             $step->preview?->summary ?? $step->reason,
-            $request->executionId, $request->conversationId,
+            $request->executionId,
+            $request->conversationId,
         );
 
         try {

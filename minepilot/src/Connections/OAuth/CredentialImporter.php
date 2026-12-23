@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -56,9 +57,15 @@ final class CredentialImporter
         $identity = $tokens->idToken === null ? null : $this->verifier->verifyWithoutNonce($tokens->idToken, $this->discovery->jwks(), $clientId);
 
         return new OAuthCredentials(
-            $clientId, $tokens->accessToken, $tokens->refreshToken ?? $refresh, $tokens->idToken,
-            $this->clock->timestamp() + $tokens->expiresIn, $identity?->email, $identity?->subject,
-            $tokens->scopes, $this->hosts->hostIdFor($user),
+            $clientId,
+            $tokens->accessToken,
+            $tokens->refreshToken ?? $refresh,
+            $tokens->idToken,
+            $this->clock->timestamp() + $tokens->expiresIn,
+            $identity?->email,
+            $identity?->subject,
+            $tokens->scopes,
+            $this->hosts->hostIdFor($user),
         );
     }
 

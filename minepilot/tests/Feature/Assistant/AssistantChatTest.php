@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -68,7 +69,10 @@ test('test_message_html_and_source_links_are_made_safe', function () {
     $f = A::make();
     $f->store()->update($f->user->id, $f->server->id, function ($s): void {
         $s->messages[] = new StoredMessage(
-            'm1', MessageRole::Assistant, '<script>alert(1)</script> [x](javascript:alert(2))', now()->toImmutable(),
+            'm1',
+            MessageRole::Assistant,
+            '<script>alert(1)</script> [x](javascript:alert(2))',
+            now()->toImmutable(),
             citations: [new Citation('Bad', 'javascript:alert(3)'), new Citation('Docs', 'https://example.org/a')],
         );
     });

@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -29,7 +30,7 @@ final class AssistantFixture
             'architecture' => 'x', 'cpu_count' => 1, 'kernel_version' => 'x', 'os' => 'x', 'version' => $wings,
         ], 200, ['User-Agent' => 'Pelican Wings'])]); // Pelican rejects answers without a Wings user agent.
         $f = ChatFixture::make();
-        app()->instance(AssistantContext::class, new class($f->user, $f->server) extends AssistantContext {
+        app()->instance(AssistantContext::class, new class ($f->user, $f->server) extends AssistantContext {
             public function __construct(private readonly User $viewer, private readonly Server $viewed)
             {
             }

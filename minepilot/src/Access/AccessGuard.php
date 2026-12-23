@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -28,7 +29,8 @@ final class AccessGuard
         private readonly PermissionMap $map,
         private readonly PathGuard $paths,
         private readonly MinecraftEnabledResolver $minecraft,
-    ) {}
+    ) {
+    }
 
     /** True when the server's egg has an enabled EggMapping (created from egg metadata on first use). */
     public function isMinecraft(Server $server): bool

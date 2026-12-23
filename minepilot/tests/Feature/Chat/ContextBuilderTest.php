@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -112,8 +113,15 @@ test('test_secrets_are_redacted_in_messages_summary_and_earlier_tool_arguments',
 test('test_the_open_plan_is_described_without_its_diff_or_secrets', function () {
     $f = F::make();
     $secret = 'sk-'.str_repeat('w', 30);
-    $step = new PlanStep(0, StepType::FileWrite, ['path' => 'server.properties', 'content' => "key=$secret"], 'Lower the view distance', RiskLevel::Low,
-        new StepPreview("Edit server.properties $secret", "-rcon.password=DIFFLEAK\n+view-distance=10", 'abc'), 'abc');
+    $step = new PlanStep(
+        0,
+        StepType::FileWrite,
+        ['path' => 'server.properties', 'content' => "key=$secret"],
+        'Lower the view distance',
+        RiskLevel::Low,
+        new StepPreview("Edit server.properties $secret", "-rcon.password=DIFFLEAK\n+view-distance=10", 'abc'),
+        'abc'
+    );
     $plan = new Plan('p1', 'Tune server', [$step], [], PlanStatus::AwaitingApproval, 'hash', [], $f->user->id, now()->toImmutable());
     $state = ctxState($f);
     $state->plans[$plan->id] = $plan;

@@ -1,4 +1,5 @@
 <?php
+
 // MinePilot — AI assistant for Minecraft servers on Pelican Panel.
 // Copyright (C) 2026 IanFengris. Licensed under GPL-3.0-only with additional
 // terms; see LICENSE and NOTICE in the project root.
@@ -18,7 +19,6 @@ use MinePilot\Enums\MessageRole;
 use MinePilot\Jobs\PruneAttachmentsJob;
 use MinePilot\Providers\RouteServiceProvider;
 use MinePilot\Server\Contracts\ServerGateway;
-use MinePilot\Tests\Fakes\FakeServerGateway;
 use MinePilot\Tests\Feature\Plans\PlansFixture as F;
 
 beforeEach(function () {

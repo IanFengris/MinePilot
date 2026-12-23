@@ -168,7 +168,8 @@ final class RollbackService
     {
         $snapshots = $change->snapshots()->orderBy('id')->get();
         // A rename's new name is expected to hold what the old name held.
-        $movedSha = $change->step_type === StepType::FileRename ? $snapshots->firstWhere('existed', true)?->sha256 : null;
+        $renamed = $change->step_type === StepType::FileRename ? $snapshots->firstWhere('existed', true) : null;
+        $movedSha = $renamed?->sha256;
 
         foreach ($snapshots as $snapshot) {
             $current = $this->restorer->currentSha($change->server, $snapshot->path);
@@ -177,8 +178,11 @@ final class RollbackService
                 $snapshot->after_sha256 !== null => ($current ?? FileSnapshot::ABSENT) !== $snapshot->after_sha256,
                 // The state MinePilot left behind is known exactly.
                 $snapshot->path === $change->target_path && $change->after_sha256 !== null => $current !== $change->after_sha256,
-                // Missing: restoring or removing it overwrites nothing, but a write never removes a file: someone else did.
-                $current === null => $snapshot->existed && $change->step_type === StepType::FileWrite,
+                // Missing: restoring or removing it overwrites nothing. But a write never removes a file, and a rename
+                // leaves one of its two names: when they are gone, someone else deleted the file.
+                $current === null => $snapshot->existed
+                    ? $change->step_type === StepType::FileWrite
+                    : $renamed !== null && $this->restorer->currentSha($change->server, $renamed->path) === null,
                 // An applied change left no file here (delete, old name of a rename); otherwise it may be untouched.
                 $snapshot->existed => $change->status === ChangeStatus::Applied || $current !== $snapshot->sha256,
                 default => $current !== $movedSha,

@@ -117,6 +117,18 @@ test('test_rollback_of_a_rename_needs_force_after_newer_edits', function (string
     expect($fx->gateway->files)->toBe(['a.txt' => 'A']);
 })->with(['a.txt', 'b.txt']);
 
+test('test_rollback_of_a_rename_needs_force_when_the_file_was_deleted_since', function () {
+    [$fx, $change] = appliedRename();
+    unset($fx->gateway->files['b.txt']);
+
+    expect(fn () => app(RollbackService::class)->rollbackChange($change, $fx->user))->toThrow(RollbackConflict::class);
+    expect($fx->gateway->files)->toBe([]);
+
+    app(RollbackService::class)->rollbackChange($change, $fx->user, true);
+
+    expect($fx->gateway->files)->toBe(['a.txt' => 'A']);
+});
+
 test('test_a_partially_pruned_rename_is_refused', function () {
     [$fx, $change] = appliedRename();
     $change->snapshots()->where('existed', true)->delete();

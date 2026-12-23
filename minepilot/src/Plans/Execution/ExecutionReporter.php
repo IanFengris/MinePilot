@@ -10,6 +10,7 @@ namespace MinePilot\Plans\Execution;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use MinePilot\Conversation\ActivityEvent;
 use MinePilot\Conversation\ConversationState;
@@ -20,6 +21,7 @@ use MinePilot\Enums\ActivityType;
 use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\RunStatus;
+use MinePilot\Exceptions\StorageFailed;
 use MinePilot\Jobs\Contracts\ResumesAgent;
 use MinePilot\Plans\PlanStep;
 use MinePilot\Support\Clock;
@@ -53,9 +55,16 @@ final class ExecutionReporter
             $output,
         );
 
-        $this->mutate($request, static function (ConversationState $state) use ($event): void {
-            $state->activity[] = $event;
-        });
+        // Only the activity line: losing it must not stop a plan halfway or skip its automatic rollback.
+        try {
+            $this->mutate($request, static function (ConversationState $state) use ($event): void {
+                $state->activity[] = $event;
+            });
+        } catch (StorageFailed) {
+            Log::channel((string) config('minepilot.log_channel'))->warning('minepilot.executor.step_not_recorded', [
+                'execution_id' => $request->executionId, 'step' => $step->index,
+            ]);
+        }
     }
 
     /** Final write: plan status, summary message, idle. Wakes the agent unless the user stopped the run. */

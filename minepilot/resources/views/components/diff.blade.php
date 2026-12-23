@@ -5,7 +5,7 @@
 @endif
 @if (! empty($diff))
     <pre class="mp-diff"><code>@foreach (preg_split('/\r\n|\n|\r/', $diff) as $line)<span class="mp-diff__line {{ match (true) {
-        $loop->index < 2 && (str_starts_with($line, '+++') || str_starts_with($line, '---')) => 'mp-diff__line--file',
+        preg_match('~^(?:--- (?:a/|before: )|\+\+\+ (?:b/|now: ))~', $line) === 1 => 'mp-diff__line--file',
         str_starts_with($line, '+') => 'mp-diff__line--add',
         str_starts_with($line, '-') => 'mp-diff__line--del',
         str_starts_with($line, '@@') => 'mp-diff__line--hunk',

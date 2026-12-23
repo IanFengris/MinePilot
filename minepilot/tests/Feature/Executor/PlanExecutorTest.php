@@ -5,6 +5,10 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use MinePilot\Enums\ActivityStatus;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Cache\ArrayStore;
+use Carbon\CarbonImmutable;
 use MinePilot\Plans\Execution\ExecutionResult;
 use MinePilot\Plans\Execution\ExecutionReporter;
 use MinePilot\Jobs\Contracts\ResumesAgent;
@@ -285,4 +289,24 @@ test('test_a_snapshot_counts_with_the_bytes_it_takes_on_disk', function () {
     $snapshot = FileSnapshot::query()->where('server_id', $f->server->id)->firstOrFail();
 
     expect($snapshot->size_bytes)->toBe(Storage::disk('local')->size($snapshot->disk_path))->toBeGreaterThan(3000);
+});
+
+test('test_a_refused_activity_write_does_not_break_off_the_plan', function () {
+    $f = new Fx();
+    $store = new class () extends ArrayStore {
+        public bool $full = false;
+
+        public function put($key, $value, $seconds)
+        {
+            return $this->full ? false : parent::put($key, $value, $seconds);
+        }
+    };
+    Cache::extend('filling', fn () => Cache::repository($store));
+    config(['cache.stores.filling' => ['driver' => 'filling'], 'cache.default' => 'filling']);
+    $f->approve([Fx::writeStep(0, 'a.yml', 'x', null)]);
+    $store->full = true;
+
+    app(ExecutionReporter::class)->step($f->request, Fx::writeStep(0, 'a.yml', 'x', null), ActivityStatus::Completed, CarbonImmutable::now());
+
+    expect($f->state()->activity)->toBe([]);
 });

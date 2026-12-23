@@ -20,7 +20,6 @@ use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\PendingType;
 use MinePilot\Enums\PlanStatus;
 use MinePilot\Enums\RunStatus;
-use MinePilot\Exceptions\StalePendingAnswer;
 use MinePilot\Jobs\ExecutePlanJob;
 use MinePilot\Plans\ApprovalService;
 use MinePilot\Plans\ConversationRef;
@@ -57,21 +56,16 @@ final class PlanApprovals
         $current = $this->store->get($user->id, $server->id);
         $this->checker->assertNotExcluded($current->plans[$planId]->steps ?? [], $current->exclusions ?? []);
 
-        $plan = $this->approvals->approve($user, $server, $ref, $planId, $hash);
-
-        $state = $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $plan): void {
-            if (! $ref->matches($state)) {
-                throw new StalePendingAnswer();
-            }
+        $saved = null;
+        // One write: an approved plan whose run is not "executing" would block the chat for good.
+        $plan = $this->approvals->approve($user, $server, $ref, $planId, $hash, function (ConversationState $state, Plan $plan) use (&$saved): void {
             $this->closePlanQuestion($state, $plan, __('minepilot::chat.replies.plan_approved'));
             $state->runStatus = RunStatus::Executing;
+            $saved = $state;
         });
 
-        if ($state === null) {
-            return; // the conversation was deleted meanwhile: there is nothing left to execute
-        }
-
-        $this->queueExecution($user, $server, $state, $plan);
+        /** @var ConversationState $saved */
+        $this->queueExecution($user, $server, $saved, $plan);
     }
 
     /** An approved plan must always have a job: if queueing fails, the plan is failed and the user is told. */
@@ -113,19 +107,15 @@ final class PlanApprovals
     /** @throws \MinePilot\Exceptions\PlanNotApprovable */
     public function reject(User $user, Server $server, ConversationRef $ref, string $planId): void
     {
-        $plan = $this->approvals->reject($user, $server, $ref, $planId);
-
-        $state = $this->store->updateIfExists($user->id, $server->id, function (ConversationState $state) use ($ref, $plan): void {
-            if (! $ref->matches($state)) {
-                throw new StalePendingAnswer();
-            }
+        $saved = null;
+        $this->approvals->reject($user, $server, $ref, $planId, function (ConversationState $state, Plan $plan) use (&$saved): void {
             $this->closePlanQuestion($state, $plan, __('minepilot::chat.replies.plan_rejected'));
             $state->runStatus = RunStatus::Running;
+            $saved = $state;
         });
 
-        if ($state !== null) {
-            $this->dispatcher->dispatchFor($state);
-        }
+        /** @var ConversationState $saved */
+        $this->dispatcher->dispatchFor($saved);
     }
 
     /** Answers the propose_plan call, but only when the open question really is about this plan. */

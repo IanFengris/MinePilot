@@ -21,6 +21,7 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - PocketMine `.phar` plugins can be installed (from GitHub Releases or direct URLs).
 
 ### Fixed
+- A storage error while a plan is approved or rejected no longer blocks the chat.
 - A rename no longer overwrites a file that appeared under the new name after you approved the plan.
 - Stop pressed during the last step of a plan no longer lets the assistant carry on.
 - An attachment or conversation that could not be saved is reported instead of looking saved.

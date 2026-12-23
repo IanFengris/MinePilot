@@ -33,15 +33,16 @@ final class ApprovalService
     }
 
     /**
+     * @param  (callable(ConversationState, Plan): void)|null  $alongside  saved in the same write as the approval, so neither can exist alone
      * @return Plan the approved plan, with its new execution id
      *
      * @throws PlanNotApprovable|PlanHashMismatch|\MinePilot\Exceptions\AccessDenied
      */
-    public function approve(User $user, Server $server, ConversationRef $ref, string $planId, string $hash): Plan
+    public function approve(User $user, Server $server, ConversationRef $ref, string $planId, string $hash, ?callable $alongside = null): Plan
     {
         $approved = null;
 
-        $this->store->update($user->id, $server->id, function (ConversationState $state) use ($user, $server, $ref, $planId, $hash, &$approved): void {
+        $this->store->update($user->id, $server->id, function (ConversationState $state) use ($user, $server, $ref, $planId, $hash, $alongside, &$approved): void {
             $plan = $this->openPlanFor($state, $user, $ref, $planId);
             if (! $state->mode->canPropose()) {
                 throw new PlanNotApprovable(__('minepilot::plans.not_approvable.ask_mode'));
@@ -59,20 +60,30 @@ final class ApprovalService
 
             $approved = $plan->withStatus(PlanStatus::Approved)->withExecutionId((string) Str::uuid());
             $state->plans[$plan->id] = $approved;
+            if ($alongside !== null) {
+                $alongside($state, $approved);
+            }
         });
 
         /** @var Plan $approved */
         return $approved;
     }
 
-    /** @throws PlanNotApprovable */
-    public function reject(User $user, Server $server, ConversationRef $ref, string $planId): Plan
+    /**
+     * @param  (callable(ConversationState, Plan): void)|null  $alongside  saved in the same write as the rejection
+     *
+     * @throws PlanNotApprovable
+     */
+    public function reject(User $user, Server $server, ConversationRef $ref, string $planId, ?callable $alongside = null): Plan
     {
         $rejected = null;
 
-        $this->store->update($user->id, $server->id, function (ConversationState $state) use ($user, $ref, $planId, &$rejected): void {
+        $this->store->update($user->id, $server->id, function (ConversationState $state) use ($user, $ref, $planId, $alongside, &$rejected): void {
             $rejected = $this->openPlanFor($state, $user, $ref, $planId)->withStatus(PlanStatus::Rejected);
             $state->plans[$planId] = $rejected;
+            if ($alongside !== null) {
+                $alongside($state, $rejected);
+            }
         });
 
         /** @var Plan $rejected */

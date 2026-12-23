@@ -128,6 +128,7 @@ test('test_approve_queues_the_execute_job_with_all_seven_ids_and_sets_executing'
         && $job->executionId !== '');
     $after = $f->state();
     expect($after->runStatus)->toBe(RunStatus::Executing)
+        ->and($after->version)->toBe($state->version + 1) // one write: a failed second one would block the chat
         ->and($after->pending)->toBeNull()
         ->and($after->plans[$plan->id]->status)->toBe(PlanStatus::Approved)
         ->and($after->messages[0]->toolCallId)->toBe('call_plan');

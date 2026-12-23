@@ -21,6 +21,10 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - PocketMine `.phar` plugins can be installed (from GitHub Releases or direct URLs).
 
 ### Fixed
+- Rolling back a rename asks first when the renamed file was deleted in the meantime.
+- The context meter no longer drops when a provider reports no token count, and no longer counts attachments twice.
+- Auto mode no longer stays on a reasoning model after subagents were stopped by force.
+- A message whose only attachment no longer exists is refused instead of sent empty.
 - Claude chats no longer send two tools called `web_search`, which Anthropic refuses. With SearXNG configured it is
   used instead of the provider's own search.
 - Gemini requests no longer mix Google Search with function tools, which most models refuse; web search with Gemini

@@ -165,3 +165,14 @@ test('test_badge_values', function (RunStatus $status, ?string $badge, string $c
     [RunStatus::Executing, '…', 'gray'],
     [RunStatus::WaitingForUser, '!', 'warning'],
 ]);
+
+test('test_required_two_factor_setup_blocks_the_plain_routes', function () {
+    config(['panel.auth.2fa_required' => 2]);
+    $server = statusServer();
+
+    $this->actingAs($server->user)->getJson("/minepilot/servers/{$server->id}/status")->assertForbidden();
+    $this->actingAs($server->user)->postJson("/minepilot/servers/{$server->id}/attachments")->assertForbidden();
+
+    $server->user->forceFill(['mfa_app_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $this->actingAs($server->user->fresh())->getJson("/minepilot/servers/{$server->id}/status")->assertOk();
+});

@@ -38,4 +38,9 @@ final readonly class ResolvedContent
             $this->version->sha256,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
+
+    public function hasHash(): bool
+    {
+        return ($this->version->sha512 ?? $this->version->sha256 ?? $this->version->sha1) !== null;
+    }
 }

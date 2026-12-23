@@ -86,6 +86,7 @@ final class ContextMessages
     private function withPortableIds(Message $message): Message
     {
         $portable = static fn (string $id): string => preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id) === 1 ? $id : 'call_'.substr(hash('sha256', $id), 0, 32);
+        $callIds = array_map(static fn (ToolCall $call): string => $call->id, $message->toolCalls);
 
         return new Message(
             $message->role,
@@ -93,7 +94,7 @@ final class ContextMessages
             $message->images,
             array_map(static fn (ToolCall $call): ToolCall => new ToolCall($portable($call->id), $call->name, $call->arguments), $message->toolCalls),
             $message->toolCallId === null ? null : $portable($message->toolCallId),
-            $message->reasoning,
+            array_map(static fn (array $entry): array => in_array($entry['id'] ?? null, $callIds, true) ? ['id' => $portable($entry['id'])] + $entry : $entry, $message->reasoning),
         );
     }
 

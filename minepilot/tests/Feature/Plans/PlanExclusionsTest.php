@@ -30,7 +30,7 @@ test('test_plan_exclusions_end_up_in_the_conversation_state_without_duplicates',
     expect(exclusionsOf($f))->toBe(['world', 'plugins/keep']);
 });
 
-test('test_exclusions_in_state_are_capped', function () {
+test('test_a_plan_whose_exclusions_do_not_fit_is_refused', function () {
     config(['minepilot.conversation_max_exclusions' => 2]);
     $f = F::make();
     $f->gateway->put('a.yml', "a: 1\n");
@@ -38,9 +38,8 @@ test('test_exclusions_in_state_are_capped', function () {
     $proposal = F::proposal([F::step('file_write', ['path' => 'a.yml', 'content' => "a: 2\n"])]);
     $proposal['exclusions'] = ['one', 'two', 'three'];
 
-    app(PlanService::class)->createFromProposal($f->user, $f->server, $proposal, $f->ref());
-
-    expect(exclusionsOf($f))->toBe(['one', 'two']);
+    expect(fn () => app(PlanService::class)->createFromProposal($f->user, $f->server, $proposal, $f->ref()))->toThrow(InvalidPlan::class)
+        ->and(exclusionsOf($f))->toBe([]);
 });
 
 test('test_a_plan_touching_an_excluded_path_is_refused_and_nothing_is_saved', function () {

@@ -9,7 +9,7 @@ namespace MinePilot\Jobs;
 
 /**
  * The timeouts of the long queue jobs, derived from config so a step is never shorter than its parts (R-3 S10):
- * one agent step can hold a compaction call, the AI call and a reviewer call one after the other.
+ * one agent step can hold a compaction call, the AI call (twice as long when Claude pauses) and a reviewer call one after the other.
  */
 final class JobTimeouts
 {
@@ -17,10 +17,10 @@ final class JobTimeouts
     {
     }
 
-    /** Seconds one main-agent step may run: config, but at least 3 AI calls plus a minute for the tools. */
+    /** Seconds one main-agent step may run: config, but at least 4 AI calls plus a minute for the tools. */
     public static function agentStep(): int
     {
-        return max((int) config('minepilot.agent_step_timeout_seconds'), 3 * (int) config('minepilot.ai_timeout_seconds') + 60);
+        return max((int) config('minepilot.agent_step_timeout_seconds'), 4 * (int) config('minepilot.ai_timeout_seconds') + 60);
     }
 
     /** Seconds one subagent job may run (never below one agent step). */

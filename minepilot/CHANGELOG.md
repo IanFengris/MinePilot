@@ -44,7 +44,9 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - The AI reviewer also works with models that think before they answer.
 - Ollama embedding models are no longer offered for chats.
 - A chat goes on after the AI provider was switched while a question or plan was waiting.
-- Spiget downloads work again (the old address ends at a bot check).
+- Spiget downloads work again (the old address ends at a bot check). A download without a checksum that is not a plugin
+  file is deleted instead of counted as installed.
+- A plan whose exclusions do not fit into the list any more is refused instead of dropping some silently.
 - Add-ons of an installed plugin are no longer reported as "already installed".
 - A plan whose background job died no longer blocks later plans and rollbacks, and its result reaches the chat's owner
   even when the chat is gone.

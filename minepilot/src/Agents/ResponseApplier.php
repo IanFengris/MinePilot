@@ -69,7 +69,7 @@ final class ResponseApplier
                 $response->usage,
                 [],
                 $response->citations,
-                $response->hasToolCalls() ? $response->reasoning : [], // only needed to continue after a tool call
+                $response->hasToolCalls() ? $this->withCallIds($response->reasoning, $response->toolCalls, $calls) : [], // only needed to continue after a tool call
             );
             $this->transcript->append($state, $message);
         });
@@ -116,6 +116,25 @@ final class ResponseApplier
         }
 
         return $unique;
+    }
+
+    /**
+     * Signed reasoning names the call it belongs to, so a renamed call is renamed there too.
+     *
+     * @param  list<array<string, mixed>>  $reasoning
+     * @param  list<ToolCall>  $before
+     * @param  list<ToolCall>  $after  the same calls with their new ids
+     * @return list<array<string, mixed>>
+     */
+    private function withCallIds(array $reasoning, array $before, array $after): array
+    {
+        $ids = array_map(static fn (ToolCall $call): string => $call->id, $before);
+
+        return array_map(static function (array $entry) use ($ids, $after): array {
+            $index = array_search($entry['id'] ?? null, $ids, true);
+
+            return $index === false ? $entry : ['id' => $after[$index]->id] + $entry;
+        }, $reasoning);
     }
 
     private function finish(RunRef $ref, User $user): StepOutcome

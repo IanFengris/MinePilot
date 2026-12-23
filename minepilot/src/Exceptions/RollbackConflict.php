@@ -17,6 +17,6 @@ final class RollbackConflict extends MinePilotException
 
     public function userMessage(): string
     {
-        return __('minepilot::history.errors.conflict', ['path' => $this->path]);
+        return __('minepilot::history.errors.conflict', ['path' => e($this->path)]);
     }
 }

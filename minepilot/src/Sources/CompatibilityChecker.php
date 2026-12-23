@@ -119,8 +119,8 @@ final class CompatibilityChecker
             if (strcasecmp(basename($content->file), $version->fileName) === 0) {
                 $warnings[] = (string) trans('minepilot::sources.warnings.duplicate_file', ['file' => $content->file]);
                 $ok = false;
-                // Only a version may follow the name: "create-1.2.jar" does not stand in the way of "create-additions-1.0.jar".
-            } elseif ($content->name !== '' && preg_match('/^'.preg_quote(strtolower($content->name), '/').'(?:[-_ .]?v?\d[\w.+\-]*)?$/', $stem) === 1) {
+                // Only platform words and a version may follow the name: "create-1.2.jar" does not stand in the way of "create-additions-1.0.jar".
+            } elseif ($content->name !== '' && preg_match('/^'.preg_quote(strtolower($content->name), '/').'(?:[-_ .](?:bukkit|spigot|paper|folia|fabric|forge|neoforge|quilt|velocity|bungee(?:cord)?))*(?:[-_ .]?v?\d[\w.+\-]*)?$/', $stem) === 1) {
                 $warnings[] = (string) trans('minepilot::sources.warnings.duplicate_name', ['name' => $content->name, 'file' => $content->file]);
                 $ok = false;
             }

@@ -83,6 +83,9 @@ final class PlanService
             }
             // The exclusions of the plan become conversation state, so they outlive the plan and any compaction.
             $state->exclusions = Exclusions::merge($state->exclusions, $parsed->exclusions);
+            if (array_diff(array_filter(array_map(trim(...), $parsed->exclusions)), $state->exclusions) !== []) {
+                throw new InvalidPlan('exclusions_full'); // the plan card would promise a protection that is not stored
+            }
             $this->checker->assertNotExcluded($parsed->steps, $state->exclusions);
             $this->moveOpen($state, PlanStatus::Superseded);
             $state->plans[$plan->id] = $plan;

@@ -288,3 +288,14 @@ test('test_file_write_refuses_a_file_that_is_not_utf8', function () {
     expect(fn () => runStep($f, StepType::FileWrite, ['path' => 'a.yml', 'content' => "motd: ?\n"]))->toThrow(InvalidPlan::class);
     expect($f->gateway->files['a.yml'])->toBe("motd: \xFC\n");
 });
+
+test('test_a_download_without_a_checksum_must_be_an_archive', function (string $content, bool $fine) {
+    $f = F::make();
+    $version = new ContentVersion('v1', 'X', 'x.jar', 'https://files.example.com/x.jar', null, null, [], [], 'a', 'spiget', true);
+    $f->resolver->result = new ResolvedContent($version, 'plugins', true, []);
+    $f->gateway->pullContent = $content;
+    $run = fn () => runStep($f, StepType::ContentInstall, ['source' => 'spiget', 'project_id' => '1', 'version_id' => 'v1']);
+
+    $fine ? expect($run()[1])->toBeTrue() : expect($run)->toThrow(InvalidPlan::class);
+    expect($f->gateway->deleted)->toBe($fine ? [] : ['plugins/x.jar']);
+})->with([["PK\x03\x04jar", true], ['Not found', false]]);

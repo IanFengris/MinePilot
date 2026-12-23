@@ -235,6 +235,8 @@ test('test_secrets_in_key_files_scripts_and_old_forge_configs_are_hidden', funct
     ['docker.yml', "environment:\n  - RCON_PASSWORD=hunter2\n"],
     ['start.sh', "export DB_PASSWORD=hunter2\njava -Dpassword=hunter2 -jar server.jar\n"],
     ['a.yml', "license-key: hunter2\n"],
+    ['docker.yml', "environment:\n  - \"RCON_PASSWORD=my hunter2 word\"\n  - TOKEN='abc hunter2'\n"],
+    ['start.ps1', "\$password = \"hunter2\"\n\$env:RCON_PASSWORD=\"hunter2\"\n"],
 ]);
 
 test('test_forge_type_prefixes_do_not_hide_ordinary_settings', function () {

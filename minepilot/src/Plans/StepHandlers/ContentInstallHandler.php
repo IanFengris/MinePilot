@@ -93,7 +93,7 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
         if (! $resolved->version->trusted) {
             $lines[] = __('minepilot::plans.risk_note.unverified_source');
         }
-        if ($resolved->version->sha512 === null && $resolved->version->sha256 === null && $resolved->version->sha1 === null) {
+        if (! $resolved->hasHash()) {
             $lines[] = __('minepilot::plans.risk_note.no_checksum');
         }
 
@@ -149,7 +149,7 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
         }
         if ($matches === false) {
             throw $this->discard($server, $path)
-                ? new InvalidPlan('content_hash_mismatch')
+                ? new InvalidPlan($resolved->hasHash() ? 'content_hash_mismatch' : 'content_not_archive')
                 : new InvalidPlan('content_unchecked', ['path' => $path]);
         }
 
@@ -171,9 +171,10 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
     }
 
     /**
-     * Compares the downloaded file with the strongest hash the source gave.
+     * Compares the downloaded file with the strongest hash the source gave. Without a hash a jar or zip must at least
+     * be an archive: some sources answer with an error page and HTTP 200.
      *
-     * @return bool|null true = matches (or the source gave no hash), false = mismatch, null = file too big to read back
+     * @return bool|null true = fine, false = wrong file, null = file too big to read back
      */
     private function hashMatches(Server $server, string $path, ResolvedContent $resolved): ?bool
     {
@@ -184,17 +185,17 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
             $v->sha1 !== null => ['sha1', $v->sha1],
             default => null,
         };
-        if ($expected === null) {
+        if ($expected === null && ! in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['jar', 'zip'], true)) {
             return true;
         }
 
         try {
             $content = $this->gateway->readFile($server, $path, (int) config('minepilot.content_hash_max_bytes'));
         } catch (FileTooLarge) {
-            return null;
+            return $expected === null ? true : null; // far too big for an error page
         }
 
-        return hash_equals(strtolower($expected[1]), hash($expected[0], $content));
+        return $expected === null ? str_starts_with($content, "PK\x03\x04") : hash_equals(strtolower($expected[1]), hash($expected[0], $content));
     }
 
     /** Percent-encodes spaces, control and non-ASCII bytes: no fake lines, bidi tricks or look-alike hosts. */

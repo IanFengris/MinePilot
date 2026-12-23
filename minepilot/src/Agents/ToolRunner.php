@@ -17,12 +17,14 @@ use MinePilot\Conversation\PendingInteraction;
 use MinePilot\Conversation\StoredMessage;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\MessageRole;
+use MinePilot\Enums\PendingType;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Plans\ConversationRef;
 use MinePilot\Plans\PlanService;
 use MinePilot\Security\SecretRedactor;
 use MinePilot\Support\Clock;
+use MinePilot\Tools\Flow\ProposePlanTool;
 use MinePilot\Tools\Flow\SpawnSubagentsTool;
 use MinePilot\Tools\ToolContext;
 use MinePilot\Tools\ToolResult;
@@ -125,7 +127,8 @@ final class ToolRunner
         ) : [];
 
         $stopped = false;
-        $saved = $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $events, $message, $pending, $skipped, &$stopped): void {
+        $closed = false;
+        $saved = $this->guard->mutate($ref, function (ConversationState $saved) use ($ref, $call, $events, $message, $pending, $skipped, &$stopped, &$closed): void {
             foreach ($events as $event) {
                 $saved->activity[] = $event;
             }
@@ -133,6 +136,13 @@ final class ToolRunner
             if ($pending !== null && $saved->cancelRequested) {
                 $stopped = true;
                 $this->appendOnce($saved, $ref, $message);
+
+                return;
+            }
+            // The user switched to Ask right after the plan was saved: it is cancelled, so nobody could answer.
+            if ($pending?->type === PendingType::Plan && ($saved->plans[$pending->payload[ProposePlanTool::PAYLOAD_PLAN_ID] ?? ''] ?? null)?->status->isOpen() !== true) {
+                $closed = true;
+                $this->appendOnce($saved, $ref, $this->message($ref, $call->id, __('minepilot::chat.replies.plan_cancelled')));
 
                 return;
             }
@@ -153,6 +163,9 @@ final class ToolRunner
             return StepOutcome::Stopped;
         }
         $this->afterSave($result, $ref);
+        if ($closed) {
+            return null;
+        }
         if ($pending !== null) {
             $this->notifier->needsApproval($user);
 

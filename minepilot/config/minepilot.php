@@ -326,8 +326,8 @@ return [
 
     // ---- R-3 review fixes (queue, heartbeat, state size) ----
 
-    // agent_step_timeout_seconds (above) is raised to at least 3 x ai_timeout_seconds + 60 in code: one step
-    // can hold the compaction call, the AI call and a propose_plan reviewer call, one after the other.
+    // agent_step_timeout_seconds (above) is raised to at least 4 x ai_timeout_seconds + 60 in code: one step
+    // can hold the compaction call, the AI call (Claude may need two) and a propose_plan reviewer call, one after the other.
 
     // Seconds a job heartbeat stays valid (raised in code to at least the step timeout). While it is fresh, the
     // failed() hook of that job is ignored, because the queue only re-delivered a job that still runs.

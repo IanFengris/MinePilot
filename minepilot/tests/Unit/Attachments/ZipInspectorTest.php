@@ -47,10 +47,13 @@ test('test_list_leaves_out_zip_slip_names', function () {
 
 test('test_read_entry_returns_text_and_never_extracts', function () {
     $path = attMakeZip(['dir/notes.txt' => 'hello']);
-    $before = scandir(sys_get_temp_dir());
+    $folder = $path.'-own'; // not the temp folder itself: other processes write there too
+    mkdir($folder);
+    rename($path, $folder.'/a.zip');
 
-    expect(attInspector()->readEntry($path, 'dir/notes.txt'))->toBe('hello')
-        ->and(scandir(sys_get_temp_dir()))->toBe($before);
+    expect(attInspector()->readEntry($folder.'/a.zip', 'dir/notes.txt'))->toBe('hello')
+        ->and(scandir($folder))->toBe(['.', '..', 'a.zip'])
+        ->and(file_exists(sys_get_temp_dir().'/dir/notes.txt'))->toBeFalse();
 });
 
 test('test_read_entry_rejects_zip_slip_and_absolute_names', function (string $entry) {

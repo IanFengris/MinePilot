@@ -48,7 +48,7 @@ not by the files of a server.
 
 Laravel's default `retry_after` is 90 seconds, which is too low: the queue would hand a job that is still
 running to a worker again. It must be at least the longest MinePilot job timeout. With the shipped config that
-is `executor_lock_seconds` = 3600 (agent step: 420, subagent: 900, compaction: 180). Set the variable that
+is `executor_lock_seconds` = 3600 (agent step: 540, subagent: 900, compaction: 180). Set the variable that
 matches your driver in the panel's `.env`, then restart the queue worker:
 
 ```

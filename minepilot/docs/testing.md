@@ -1,6 +1,6 @@
 # Testing
 
-The Pest suite passed on 2026-12-23 (1128 tests, PHP 8.4, Pelican Panel 1.0.0), and so did PHPStan and Pint, but
+The Pest suite passed on 2026-12-23 (1132 tests, PHP 8.4, Pelican Panel 1.0.0), and so did PHPStan and Pint, but
 the manual checklist below **has not been done yet**.
 
 The plugin cannot be tested on its own. Pest, Larastan, Pint and the test base classes come from Pelican Panel.

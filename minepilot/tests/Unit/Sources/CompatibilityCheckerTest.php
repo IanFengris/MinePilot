@@ -118,6 +118,8 @@ final class CompatibilityCheckerTest extends SourceTestCase
         $base = [new InstalledContent('Th', '1', 'th-1.jar', ContentKind::Plugin), new InstalledContent('Thing-Core', '1', 'thing-core-1.jar', ContentKind::Plugin)];
         $this->assertTrue($this->checker()->check($this->version(), $this->server(), $base)->ok);
 
+        $this->assertFalse($this->checker()->check($this->version(file: 'thing-bukkit-5.4.jar'), $this->server(), [new InstalledContent('Thing', '', 'Thing.jar', ContentKind::Plugin)])->ok);
+
         $other = [new InstalledContent('Thingamajig', '1', 'thingamajig-1.jar', ContentKind::Plugin)];
         $this->assertTrue($this->checker()->check($this->version(), $this->server(), $other)->ok);
     }

@@ -10,6 +10,7 @@ namespace MinePilot\Tests\Unit\Connections;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use MinePilot\Connections\OAuth\ChatGptEndpoints;
 use MinePilot\Connections\OAuth\ChatGptPlanConnector;
@@ -60,7 +61,7 @@ final class ChatGptPlanConnectorTest extends FeatureTestCase
     {
         $params = $this->authorizeParams($this->connector()->start($this->user));
         $this->lastParams = $params;
-        $pending = Cache::get(CacheKeys::oauthPending($this->user->id));
+        $pending = Crypt::decrypt(Cache::get(CacheKeys::oauthPending($this->user->id)));
         $idToken = $this->idToken($this->key, ['nonce' => $pending['nonce']]);
         $tokenBody = $tokenBody instanceof Closure ? $tokenBody($pending) : $tokenBody;
 
@@ -119,7 +120,7 @@ final class ChatGptPlanConnectorTest extends FeatureTestCase
     public function test_completes_the_paste_back_and_stores_the_issued_client_id(): void
     {
         $address = $this->pastedAddress();
-        $pending = Cache::get(CacheKeys::oauthPending($this->user->id));
+        $pending = Crypt::decrypt(Cache::get(CacheKeys::oauthPending($this->user->id)));
 
         $connection = $this->connector()->completeFromPastedUrl($this->user, $address);
 

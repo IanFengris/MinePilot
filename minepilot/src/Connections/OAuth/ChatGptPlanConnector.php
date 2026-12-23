@@ -9,6 +9,7 @@ namespace MinePilot\Connections\OAuth;
 
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use MinePilot\Connections\Contracts\OAuthConnector;
 use MinePilot\Enums\AuthType;
@@ -43,7 +44,7 @@ final class ChatGptPlanConnector implements OAuthConnector
         $bytes = (int) config('minepilot.oauth_random_bytes');
         $pending = new PendingSignIn($pkce->verifier, bin2hex(random_bytes($bytes)), bin2hex(random_bytes($bytes)), $this->hosts->hostIdFor($user));
 
-        Cache::put(CacheKeys::oauthPending($user->id), $pending->toArray(), (int) config('minepilot.oauth_pending_ttl_seconds'));
+        Cache::put(CacheKeys::oauthPending($user->id), Crypt::encrypt($pending->toArray()), (int) config('minepilot.oauth_pending_ttl_seconds'));
 
         return ChatGptEndpoints::AUTHORIZE.'?'.http_build_query([
             'response_type' => 'code',

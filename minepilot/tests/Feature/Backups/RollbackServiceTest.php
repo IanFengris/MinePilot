@@ -8,7 +8,10 @@ declare(strict_types=1);
 use App\Enums\ServerState;
 use App\Models\Subuser;
 use App\Models\User;
+use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
+use MinePilot\Backups\ChangeDiff;
 use MinePilot\Backups\RollbackService;
 use MinePilot\Enums\ChangeStatus;
 use MinePilot\Enums\RiskLevel;
@@ -219,4 +222,22 @@ test('test_a_damaged_snapshot_is_refused_before_anything_is_written', function (
 
     expect(fn () => app(RollbackService::class)->rollbackChange($change, $fx->user, true))->toThrow(RollbackFailed::class);
     expect($fx->gateway->files['server.properties'])->toBe("new\n");
+});
+
+test('test_a_snapshot_stored_before_encryption_can_still_be_restored', function () {
+    [$fx, $change] = appliedWrite();
+    Storage::disk('local')->put($change->snapshots()->firstOrFail()->disk_path, "old\n");
+
+    app(RollbackService::class)->rollbackChange($change, $fx->user);
+
+    expect($fx->gateway->files['server.properties'])->toBe("old\n");
+});
+
+test('test_with_a_replaced_app_key_nothing_is_overwritten_and_no_diff_is_shown', function () {
+    [$fx, $change] = appliedWrite();
+    Crypt::swap(new Encrypter(str_repeat('k', 32), 'AES-256-CBC'));
+
+    expect(fn () => app(RollbackService::class)->rollbackChange($change, $fx->user, true))->toThrow(RollbackFailed::class)
+        ->and($fx->gateway->files['server.properties'])->toBe("new\n")
+        ->and(app(ChangeDiff::class)->build($change)->diff)->toBeNull();
 });

@@ -7,12 +7,14 @@ declare(strict_types=1);
 
 namespace MinePilot\Backups;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use MinePilot\Exceptions\BackupFailed;
 
 /**
- * Reads and writes snapshot bytes on the private snapshot disk (default: local, never public).
+ * Reads and writes snapshots, encrypted with the panel's APP_KEY, on the private snapshot disk (default: local).
  * Layout: minepilot/snapshots/{server_uuid}/{change_uuid}.bin (several files of one change get a numeric suffix).
  * Holds no state and never talks to the server.
  */
@@ -24,7 +26,7 @@ final class SnapshotStore
         $name = $position === 0 ? $changeUuid : $changeUuid.'-'.$position;
         $path = trim((string) config('minepilot.snapshot_path'), '/').'/'.$serverUuid.'/'.$name.'.bin';
 
-        if (! $this->disk()->put($path, $content)) {
+        if (! $this->disk()->put($path, Crypt::encryptString($content))) {
             throw new BackupFailed('Snapshot could not be stored');
         }
 
@@ -36,9 +38,16 @@ final class SnapshotStore
         return $this->disk()->exists($diskPath);
     }
 
+    /** Callers compare the result with the recorded sha256: with a replaced APP_KEY it is not the original text. */
     public function get(string $diskPath): ?string
     {
-        return $this->disk()->get($diskPath);
+        $stored = $this->disk()->get($diskPath);
+
+        try {
+            return $stored === null ? null : Crypt::decryptString($stored);
+        } catch (DecryptException) {
+            return $stored; // stored before snapshots were encrypted
+        }
     }
 
     public function delete(string $diskPath): void

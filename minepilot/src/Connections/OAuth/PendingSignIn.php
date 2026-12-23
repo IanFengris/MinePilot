@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace MinePilot\Connections\OAuth;
 
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
+
 /** The data of one started sign-in, kept server side (cache) until the user pastes the address back. */
 final readonly class PendingSignIn
 {
@@ -26,6 +29,11 @@ final readonly class PendingSignIn
 
     public static function fromCache(mixed $data): ?self
     {
+        try {
+            $data = is_string($data) ? Crypt::decrypt($data) : null;
+        } catch (DecryptException) {
+            $data = null;
+        }
         if (! is_array($data)) {
             return null;
         }

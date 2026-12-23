@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Models\Subuser;
 use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use MinePilot\Enums\ChangeStatus;
 use MinePilot\Enums\PlanStatus;
@@ -35,7 +36,8 @@ test('test_applies_a_file_write_with_snapshot_record_and_summary', function () {
         ->and($record->after_sha256)->toBe(hash('sha256', EXECUTOR_NEW_MOTD))
         ->and($record->execution_id)->toBe($fx->executionId)
         ->and($snapshot->sha256)->toBe(hash('sha256', EXECUTOR_OLD_MOTD))
-        ->and(Storage::disk('local')->get($snapshot->disk_path))->toBe(EXECUTOR_OLD_MOTD)
+        ->and(Storage::disk('local')->get($snapshot->disk_path))->not->toContain('motd')
+        ->and(Crypt::decryptString(Storage::disk('local')->get($snapshot->disk_path)))->toBe(EXECUTOR_OLD_MOTD)
         ->and($snapshot->disk_path)->toContain('minepilot/snapshots/'.$fx->server->uuid.'/'.$record->uuid)
         ->and($fx->planStatus())->toBe(PlanStatus::Completed)
         ->and($fx->state()->runStatus)->toBe(RunStatus::Idle)

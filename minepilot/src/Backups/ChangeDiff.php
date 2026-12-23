@@ -34,7 +34,7 @@ final class ChangeDiff
 
         foreach ($change->snapshots()->orderBy('id')->get() as $snapshot) {
             $before = $snapshot->existed ? $this->store->get($snapshot->disk_path) : '';
-            if ($before === null) {
+            if ($before === null || ($snapshot->existed && hash('sha256', $before) !== $snapshot->sha256)) {
                 $notes[] = __('minepilot::history.diff.unavailable');
 
                 continue;

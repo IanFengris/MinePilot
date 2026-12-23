@@ -55,13 +55,64 @@ final class SecretRedactor
 
     private function redactKeys(string $content, string $format): string
     {
-        $quoted = $format === RedactionRules::FORMAT_JSON;
+        if ($format === RedactionRules::FORMAT_YAML) {
+            $content = $this->redactYamlBlocks($content);
+        }
 
-        return preg_replace_callback(
-            $this->rules->linePattern($format),
-            fn (array $match): string => $this->redactMatch($match, $quoted),
-            $content,
-        ) ?? $this->failed();
+        foreach ($this->rules->patterns($format) as $pattern) {
+            $content = preg_replace_callback(
+                $pattern,
+                fn (array $match): string => $this->redactMatch($match, $format),
+                $content,
+            );
+            if ($content === null) {
+                return $this->failed();
+            }
+        }
+
+        return $content;
+    }
+
+    /**
+     * YAML values below their key: "password:" or "password: |" followed by indented text, and lists. Keys inside
+     * such a block are judged on their own by the line pattern.
+     */
+    private function redactYamlBlocks(string $content): string
+    {
+        $isDiff = str_starts_with($content, '--- a/'); // DiffRenderer output: every line has a marker in front
+        $label = null;
+        $indent = 0;
+        $literal = false;
+        $out = '';
+
+        foreach (explode("\n", $content) as $number => $line) {
+            $marker = $isDiff ? substr($line, 0, 1) : '';
+            $body = substr($line, strlen($marker));
+            $text = trim($body);
+            $depth = strspn($body, " \t");
+            $out .= $number === 0 ? '' : "\n";
+
+            if ($label !== null && $text !== '') {
+                $inside = $depth > $indent || (! $literal && $depth === $indent && str_starts_with($text, '- '));
+                $label = $inside ? $label : null;
+                $item = $inside && ! $literal && preg_match('/^(?:-[ \t]+)+/', $text, $match) === 1 ? $match[0] : '';
+                if ($inside && ($literal || preg_match('/^(?:#|(?:"[^"]*"|\'[^\']*\'|[^\s"\'#:][^:]*):(?:\s|$))/', substr($text, strlen($item))) !== 1)) {
+                    $out .= $marker.substr($body, 0, $depth).$item.$this->rules->placeholder($label).(str_ends_with($line, "\r") ? "\r" : '');
+
+                    continue;
+                }
+            }
+
+            if (preg_match('/^((?:-[ \t]+)*)("[^"]+"|\'[^\']+\'|[^\s#:"\'][^:]*?)[ \t]*:(?:[ \t]+([|>#].*))?$/', $text, $match) === 1
+                && $this->rules->isSecretKey($match[2])) {
+                $label = trim($match[2], "\"'");
+                $indent = $depth + strlen($match[1]);
+                $literal = in_array($match[3][0] ?? '', ['|', '>'], true);
+            }
+            $out .= $line;
+        }
+
+        return $out;
     }
 
     /** SECURITY: fail closed when the regex engine gives up. It is a placeholder, so it is never written back. */
@@ -71,22 +122,21 @@ final class SecretRedactor
     }
 
     /** @param array<array-key, string> $match named groups pre (optional), key, sep, value */
-    private function redactMatch(array $match, bool $quoted): string
+    private function redactMatch(array $match, string $format): string
     {
         $label = trim($match['key'], " \t\"'");
         $value = trim($match['value']);
 
-        // Comments, nested YAML starts, already redacted values and non-secret keys stay as they are.
+        // Comments (a properties value may start with "#"), already redacted values and non-secret keys stay as they are.
         if (! $this->rules->isSecretKey($label)
-            || str_starts_with($value, '#')
+            || ($format !== RedactionRules::FORMAT_PROPERTIES && str_starts_with($value, '#'))
             || str_contains($value, RedactionRules::PLACEHOLDER_OPEN)) {
             return $match[0];
         }
 
         $placeholder = $this->rules->placeholder($label);
-        $replacement = $quoted ? '"'.$placeholder.'"' : $placeholder;
-        $key = $quoted ? '"'.$match['key'].'"' : $match['key'];
+        $replacement = $format === RedactionRules::FORMAT_JSON ? '"'.$placeholder.'"' : $placeholder;
 
-        return ($match['pre'] ?? '').$key.$match['sep'].$replacement;
+        return ($match['pre'] ?? '').$match['key'].$match['sep'].$replacement;
     }
 }

@@ -27,8 +27,11 @@ final class RedactionRules
 
     public const FORMAT_JSON = 'json';
 
+    /** Loosely structured text: "key = value" or "key: value" anywhere on a line, and XML elements. */
+    public const FORMAT_TEXT = 'text';
+
     /** Keys whose value is a secret (plan section 9). Deliberately broad: over-redacting is the safe side. */
-    private const KEY_PATTERN = '/(pass(word)?|secret|token|api[_-]?key|rcon\.password|forwarding[-.]secret|management-server-secret)/i';
+    private const KEY_PATTERN = '/((?<!by|com)pass(?!eng|ive)|pwd|secret|token|credential|(api|access|private)[_-]?key)/i';
 
     /** Files that are secrets as a whole (Velocity's forwarding secret). Compared case-insensitively. */
     private const FULLY_REDACTED_FILES = ['forwarding.secret'];
@@ -44,20 +47,40 @@ final class RedactionRules
         'yaml' => self::FORMAT_YAML,
         'toml' => self::FORMAT_TOML,
         'json' => self::FORMAT_JSON,
+        'json5' => self::FORMAT_TEXT,
+        'jsonc' => self::FORMAT_TEXT,
+        'hocon' => self::FORMAT_TEXT,
+        'xml' => self::FORMAT_TEXT,
+        'txt' => self::FORMAT_TEXT,
+        'sk' => self::FORMAT_TEXT,
     ];
 
     /**
      * One regex per format with the named groups "key", "sep" and "value" (and optionally "pre").
      * The value group is replaced; everything else is kept as it was. "pre" also takes the "+"/"-" marker of
-     * a diff line.
+     * a diff line, and the comment sign of a commented-out setting: there the key must be one word, so that
+     * ordinary sentences in comments stay readable.
      *
      * @var array<string, string>
      */
     private const LINE_PATTERNS = [
-        self::FORMAT_PROPERTIES => '/^(?<pre>[+\-]?+[ \t]*+)(?<key>[^\s#!=:][^=:\r\n]*?)(?<sep>[ \t]*[=:][ \t]*)(?<value>[^\r\n]+)/m',
-        self::FORMAT_YAML => '/^(?<pre>[+\-]?+[ \t]*(?:-[ \t]+)?)(?<key>"[^"\r\n]+"|\'[^\'\r\n]+\'|[^\s#:\'"][^:\r\n]*?)(?<sep>[ \t]*:[ \t]+)(?<value>[^\r\n]+)/m',
-        self::FORMAT_TOML => '/^(?<pre>[+\-]?+[ \t]*+)(?<key>[A-Za-z0-9_.\-"\']+)(?<sep>[ \t]*=[ \t]*)(?<value>[^\r\n]+)/m',
-        self::FORMAT_JSON => '/"(?<key>[^"\\\\\r\n]+)"(?<sep>\s*:\s*)(?<value>"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|-?[\w.+\-]+)/',
+        self::FORMAT_PROPERTIES => '/^(?<pre>[+\-]?+[ \t]*+(?:[#!;]++[ \t]*(?=[\w.\-]+[ \t]*[=:]))?)(?<key>[^\s#!=:][^=:\r\n]*?)(?<sep>[ \t]*[=:][ \t]*)(?<value>[^\r\n]+)/m',
+        self::FORMAT_YAML => '/^(?<pre>[+\-]?+[ \t]*(?:#++[ \t]*(?=(?:-[ \t]+)?["\']?[\w.\-]+["\']?[ \t]*:[ \t]))?(?:-[ \t]+)?)(?<key>"[^"\r\n]+"|\'[^\'\r\n]+\'|[^\s#:\'"][^:\r\n]*?)(?<sep>[ \t]*:[ \t]+)(?<value>[^\r\n]+)/m',
+        self::FORMAT_TOML => '/^(?<pre>[+\-]?+[ \t]*+(?:#++[ \t]*)?)(?<key>[A-Za-z0-9_.\-"\']+)(?<sep>[ \t]*=[ \t]*)(?<value>"""[\s\S]*?"""[^\r\n]*|\'\'\'[\s\S]*?\'\'\'[^\r\n]*|\[[^\]]*\][^\r\n]*|[^\r\n]+)/m',
+        self::FORMAT_JSON => '/(?<key>"[^"\\\\\r\n]+")(?<sep>\s*:\s*)(?<value>"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|-?[\w.+\-]+|\[(?:[^\[\]{}"]|"(?:[^"\\\\]|\\\\.)*+")*+\])/',
+        self::FORMAT_TEXT => '/(?<pre>^|[\s{,;<(])(?<key>["\']?[\w.\-]+["\']?)(?<sep>[ \t]*[:=](?![:=])[ \t]*)(?<value>"(?:[^"\\\\\r\n]|\\\\.)*"|\'[^\'\r\n]*\'|\[[^\]]*\]|[^\s,;}<>"\'\[{(][^\s,;}<>]*)/m',
+    ];
+
+    /**
+     * Extra places a secret can sit in, whatever the format: inline maps ("{user: a, password: b}"), URL
+     * parameters ("?password=b") and XML elements.
+     *
+     * @var list<string>
+     */
+    private const INLINE_PATTERNS = [
+        '/(?<pre>[{,][ \t]*)(?<key>["\']?[\w.\-]+["\']?)(?<sep>[ \t]*[:=](?![:=])[ \t]*)(?<value>"(?:[^"\\\\\r\n]|\\\\.)*"|\'[^\'\r\n]*\'|\[[^\]]*\]|[^\s,}\[{"\'][^,}\r\n]*)/',
+        '/(?<pre>[?&;])(?<key>[\w.\-]+)(?<sep>=)(?<value>[^&;\s"\'<>]+)/',
+        '/(?<pre><)(?<key>[\w.:\-]+)(?<sep>(?:\s[^<>]*)?>)(?<value><!\[CDATA\[[\s\S]*?\]\]>|[^<>]+)(?=<\/)/',
     ];
 
     /**
@@ -70,6 +93,9 @@ final class RedactionRules
         'api_key' => '/(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}/',
         'github_token' => '/ghp_[A-Za-z0-9]{36}/',
         'jwt' => '/eyJ[\w-]+\.[\w-]+\.[\w-]+/',
+        'bearer_token' => '/\bBearer\s+\K[A-Za-z0-9._~+\/\-]{16,}=*/',
+        'url_password' => '~\w://[^\s/:@"\'<>]*:\K[^\s/"\'<>]+(?=@)~',
+        'webhook' => '~discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/\K[\w\-]+~i',
     ];
 
     public function isSecretKey(string $key): bool
@@ -88,9 +114,10 @@ final class RedactionRules
         return self::EXTENSIONS[pathinfo($name, PATHINFO_EXTENSION)] ?? null;
     }
 
-    public function linePattern(string $format): string
+    /** @return list<string> */
+    public function patterns(string $format): array
     {
-        return self::LINE_PATTERNS[$format];
+        return [self::LINE_PATTERNS[$format], ...self::INLINE_PATTERNS];
     }
 
     /** @return array<string, string> placeholder label => regex */

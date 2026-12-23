@@ -55,7 +55,7 @@ final class ListDirectoryTool extends ReadOnlyTool
         $path = $this->reads->authorize($context, $this->requiredString($arguments, 'path'));
         $entries = array_filter(
             $this->gateway->listDirectory($context->server, $path),
-            fn (FileEntry $entry): bool => $this->reads->isVisible($entry->path),
+            fn (FileEntry $entry): bool => $this->reads->isVisible($context, $entry->path),
         );
 
         $shown = $path === '' ? '/' : $path;

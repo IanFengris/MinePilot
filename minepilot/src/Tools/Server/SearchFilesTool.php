@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace MinePilot\Tools\Server;
 
-use App\Models\Server;
 use MinePilot\Server\Contracts\ServerGateway;
 use MinePilot\Server\Dto\FileEntry;
 use MinePilot\Tools\InvalidToolArguments;
@@ -66,7 +65,7 @@ final class SearchFilesTool extends ReadOnlyTool
             throw InvalidToolArguments::invalid('name_contains');
         }
 
-        [$matches, $notes] = $this->search($context->server, $path, $needle);
+        [$matches, $notes] = $this->search($context, $path, $needle);
         $shown = $path === '' ? '/' : $path;
         $vars = ['path' => $shown, 'needle' => $needle];
 
@@ -82,7 +81,7 @@ final class SearchFilesTool extends ReadOnlyTool
      *
      * @return array{0: list<string>, 1: list<string>} matching paths and notes about hit limits
      */
-    private function search(Server $server, string $start, string $needle): array
+    private function search(ToolContext $context, string $start, string $needle): array
     {
         $maxDepth = (int) config('minepilot.tool_search_max_depth');
         $maxResults = (int) config('minepilot.tool_search_max_results');
@@ -99,8 +98,8 @@ final class SearchFilesTool extends ReadOnlyTool
             }
             $listed++;
 
-            foreach ($this->gateway->listDirectory($server, $folder) as $entry) {
-                if (! $this->reads->isVisible($entry->path)) {
+            foreach ($this->gateway->listDirectory($context->server, $folder) as $entry) {
+                if (! $this->reads->isVisible($context, $entry->path)) {
                     continue;
                 }
                 if ($this->matches($entry, $needle)) {

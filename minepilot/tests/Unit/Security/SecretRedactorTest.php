@@ -51,8 +51,8 @@ test('test_redacts_secret_keys_in_conf_files', function () {
     expect(redactor()->redactFile('app.conf', "user=a\nsecret: xyz\n"))->toContain('secret: «redacted:secret»')->not->toContain('xyz');
 });
 
-test('test_ignores_commented_lines_and_non_secret_keys', function () {
-    $text = "# password=hunter2\nmotd=Hi\n";
+test('test_ignores_comment_sentences_and_non_secret_keys', function () {
+    $text = "# Set the password: it must be long\nmotd=Hi\nbypass-worlds=world\n";
 
     expect(redactor()->redactFile('server.properties', $text))->toBe($text);
 });
@@ -134,4 +134,57 @@ test('test_a_regex_failure_hides_the_text_instead_of_emptying_it', function () {
     }
 
     expect($out)->toBe('«redacted:redaction-failed»');
+});
+
+test('test_secrets_are_found_wherever_a_config_can_hold_them', function (string $file, string $text) {
+    $out = redactor()->redactFile($file, $text);
+
+    expect($out)->not->toContain('HUNTER')->toContain('«redacted:')
+        ->and(redactor()->redactFile($file, $out))->toBe($out);
+})->with([
+    'commented properties' => ['server.properties', '#rcon.password=HUNTER'],
+    'value starting with #' => ['server.properties', 'rcon.password=#HUNTER'],
+    'commented yaml' => ['c.yml', '  # password: HUNTER'],
+    'commented toml' => ['c.toml', '# password = "HUNTER"'],
+    'yaml literal' => ['c.yml', "password: |\n  HUNTER: x\n  HUNTER\nport: 1"],
+    'yaml folded' => ['c.yml', "a:\n  password: >-\n    HUNTER"],
+    'yaml next line' => ['c.yml', "password:\n  HUNTER"],
+    'yaml list' => ['c.yml', "tokens:\n  - HUNTER\n  - \"HUNTER\"\r\n"],
+    'yaml list at key level' => ['c.yml', "tokens:\n- HUNTER"],
+    'yaml list in a diff' => ['c.yml', "--- a/c.yml\n+++ b/c.yml\n@@ -1 +1 @@\n tokens:\n-  - HUNTER\n+  - HUNTER2\n"],
+    'yaml inline map' => ['c.yml', 'mysql: {user: a, password: HUNTER}'],
+    'yaml inline list' => ['c.yml', 'x: {tokens: [HUNTER, HUNTER]}'],
+    'url password' => ['c.yml', 'url: jdbc:mysql://root:HUN@HUNTER@db/x'],
+    'url parameter' => ['c.yml', 'url: jdbc:mysql://db/x?user=a&password=HUNTER&ssl=1'],
+    'webhook' => ['c.yml', 'hook: https://discord.com/api/webhooks/123/HUNTER'],
+    'pwd' => ['c.yml', 'pwd: HUNTER'],
+    'private key' => ['c.yml', 'private-key: HUNTER'],
+    'toml inline' => ['c.toml', 'db = { user = "a", password = "HUNTER" }'],
+    'toml multi-line string' => ['c.toml', "password = \"\"\"\nHUNTER\n\"\"\""],
+    'toml multi-line list' => ['c.toml', "tokens = [\n  \"HUNTER\",\n  \"HUNTER\",\n]"],
+    'json list' => ['c.json', '{"tokens": ["HUNTER", "a]HUNTER"]}'],
+    'json comment' => ['c.json', '// "password": "HUNTER"'],
+    'json5' => ['c.json5', '{password: "HUNTER"}'],
+    'conf block' => ['c.conf', 'db { password = "HUNTER" }'],
+    'hocon' => ['c.hocon', 'password = "HUNTER"'],
+    'xml' => ['c.xml', '<password>HUNTER</password>'],
+    'xml attribute' => ['c.xml', '<db user="a" password="HUNTER"/>'],
+    'txt' => ['c.txt', 'password=HUNTER'],
+    'skript' => ['c.sk', 'password: HUNTER'],
+    'bearer' => ['latest.log', 'Authorization: Bearer HUNTERHUNTERHUNTER'],
+]);
+
+test('test_ordinary_config_text_stays_as_it_is', function (string $file, string $text) {
+    expect(redactor()->redactFile($file, $text))->toBe($text);
+})->with([
+    ['c.yml', "bypass:\n  - world\ncompass:\n  - spawn\nurl: https://example.com:8080/a?page=2\n# The token: ask an admin for it\nlist:\n  - a: b\n"],
+    ['c.yml', "tokens:\n  # one per line\n  max: 5\nafter:\n  - x\n"],
+    ['c.sk', "if {password::%player%} is set:\n    stop\n"],
+    ['c.json', '{"motd": "hi", "list": ["a", "b"], "port": 25565}'],
+]);
+
+test('test_redacted_json_stays_valid', function () {
+    $out = redactor()->redactFile('c.json', '{"tokens": ["a", "b"], "db": {"password": "x", "port": 1}}');
+
+    expect(json_decode($out, true))->toBe(['tokens' => '«redacted:tokens»', 'db' => ['password' => '«redacted:password»', 'port' => 1]]);
 });

@@ -67,9 +67,13 @@ final class ReadAuthorizer
         return $this->access->canRead($context->user, $context->server, $normalized) ? $normalized : null;
     }
 
-    /** False for entries the AI may never see (denied names such as .pelican*). */
-    public function isVisible(string $path): bool
+    /** False for entries the AI may not see: denied names such as .pelican*, and paths the user excluded. */
+    public function isVisible(ToolContext $context, string $path): bool
     {
+        if (Exclusions::matches($path, $context->state->exclusions)) {
+            return false;
+        }
+
         try {
             $this->paths->assertAllowed($path);
         } catch (PathNotAllowed) {

@@ -101,7 +101,7 @@ final class ReadConsoleTool extends ReadOnlyTool
         $folder = $this->reads->authorize($context, self::LOG_DIR, AiPermission::ConsoleRead);
         $files = array_filter(
             $this->gateway->listDirectory($context->server, $folder),
-            fn (FileEntry $entry): bool => ! $entry->isDir && $this->reads->isVisible($entry->path),
+            fn (FileEntry $entry): bool => ! $entry->isDir && $this->reads->isVisible($context, $entry->path),
         );
         usort($files, static fn (FileEntry $a, FileEntry $b): int => ($b->modifiedAt?->getTimestamp() ?? 0) <=> ($a->modifiedAt?->getTimestamp() ?? 0));
 

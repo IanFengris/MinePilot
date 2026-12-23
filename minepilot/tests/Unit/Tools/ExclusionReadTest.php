@@ -7,7 +7,10 @@ declare(strict_types=1);
 
 use MinePilot\Tests\Fakes\FakeServerGateway;
 use MinePilot\Tests\Unit\Tools\ToolFixtures;
+use MinePilot\Tools\Server\ListDirectoryTool;
+use MinePilot\Tools\Server\ReadConsoleTool;
 use MinePilot\Tools\Server\ReadFileTool;
+use MinePilot\Tools\Server\SearchFilesTool;
 
 function exclusionReadTool(ToolFixtures $f): ReadFileTool
 {
@@ -34,4 +37,18 @@ test('test_an_excluded_path_cannot_be_requested_for_reading', function () {
 
     expect($f->reads->readablePath($context, 'world_nether/level.dat'))->toBeNull()
         ->and($f->reads->readablePath($context, 'plugins/a.yml'))->toBe('plugins/a.yml');
+});
+
+test('test_excluded_files_are_hidden_from_console_listing_and_search', function () {
+    $f = new ToolFixtures((new FakeServerGateway())->put('logs/private.log', 'PRIVATE')->put('plugins/Hidden/a.yml', 'x')->put('plugins/Open/a.yml', 'x'));
+    $context = $f->context(['logs', 'plugins']);
+    $context->state->exclusions = ['logs/private.log', 'plugins/Hidden'];
+
+    $console = (new ReadConsoleTool($f->support, $f->gateway, $f->reads))->run($context, []);
+    $list = (new ListDirectoryTool($f->support, $f->gateway, $f->reads))->run($context, ['path' => 'plugins']);
+    $search = (new SearchFilesTool($f->support, $f->gateway, $f->reads))->run($context, ['path' => 'plugins', 'name_contains' => 'a.yml']);
+
+    expect($console->isError)->toBeTrue()->and($console->forAi)->not->toContain('PRIVATE')
+        ->and($list->forAi)->toContain('Open')->not->toContain('Hidden')
+        ->and($search->forAi)->toContain('plugins/Open/a.yml')->not->toContain('Hidden');
 });

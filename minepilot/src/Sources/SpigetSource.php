@@ -84,7 +84,8 @@ final class SpigetSource implements ContentSource
             if ($versionId === '' || $fileName === null) {
                 continue;
             }
-            $url = $this->isManual($resource) ? '' : $this->guard->vet(self::BASE.'/resources/'.$id.'/versions/'.rawurlencode($versionId).'/download');
+            // Without "/proxy" Spiget redirects to spigotmc.org, which answers servers with a Cloudflare challenge.
+            $url = $this->isManual($resource) ? '' : $this->guard->vet(self::BASE.'/resources/'.$id.'/versions/'.rawurlencode($versionId).'/download/proxy');
             $versions[] = new ContentVersion(
                 $versionId,
                 $name,

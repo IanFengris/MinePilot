@@ -34,7 +34,7 @@ test('test_redacts_secret_keys_in_yaml_files', function () {
 test('test_redacts_secret_keys_in_toml_files_including_velocity_forwarding', function () {
     $out = redactor()->redactFile('velocity.toml', "motd = \"Hi\"\nforwarding-secret-file = \"forwarding.secret\"\nplayer-info-forwarding-mode = \"modern\"\n");
 
-    expect($out)->toContain('forwarding-secret-file = «redacted:forwarding-secret-file»')->toContain('motd = "Hi"');
+    expect($out)->toContain('forwarding-secret-file = "forwarding.secret"')->toContain('motd = "Hi"');
 });
 
 test('test_redacts_secret_keys_in_json_files', function () {
@@ -207,4 +207,38 @@ test('test_redacted_json_stays_valid', function () {
     $out = redactor()->redactFile('c.json', '{"tokens": ["a", "b"], "db": {"password": "x", "port": 1}}');
 
     expect(json_decode($out, true))->toBe(['tokens' => '«redacted:tokens»', 'db' => ['password' => '«redacted:password»', 'port' => 1]]);
+});
+
+test('test_empty_and_on_off_values_stay_so_the_file_can_be_written_back', function (string $file, string $text) {
+    expect(redactor()->redactFile($file, $text))->toBe($text);
+})->with([
+    ['paper-global.yml', "velocity:\n  secret: ''\n  require-password: true\n  token: \"\" # none\n"],
+    ['a.json', '{"use-token": true, "token": null, "password": ""}'],
+    ['velocity.toml', "use_token = false\nforwarding-secret-file = \"forwarding.secret\"\n"],
+]);
+
+test('test_numeric_and_short_passwords_are_still_redacted', function () {
+    expect(redactor()->redactFile('a.yml', "password: 1234\npin-password: 'x'\n"))->not->toContain('1234')->not->toContain("'x'");
+});
+
+test('test_secrets_in_key_files_scripts_and_old_forge_configs_are_hidden', function (string $file, string $text) {
+    expect(redactor()->redactFile($file, $text))->not->toContain('hunter2');
+})->with([
+    ['plugins/floodgate/key.pem', 'hunter2'],
+    ['plugins/Votifier/rsa/private.key', 'hunter2'],
+    ['notes.md', "-----BEGIN RSA PRIVATE KEY-----\nhunter2\n-----END RSA PRIVATE KEY-----"],
+    ['config/mod.cfg', "general {\n    S:password=hunter2\n}"],
+    ['config/mod.cfg', "S:\"Bot Token\"=hunter2\n"],
+    ['config.yml.new', "password: hunter2\n"],
+    ['config.yml_bak', "password: hunter2\n"],
+    ['.env-prod', "DB_PASSWORD=hunter2\n"],
+    ['docker.yml', "environment:\n  - RCON_PASSWORD=hunter2\n"],
+    ['start.sh', "export DB_PASSWORD=hunter2\njava -Dpassword=hunter2 -jar server.jar\n"],
+    ['a.yml', "license-key: hunter2\n"],
+]);
+
+test('test_forge_type_prefixes_do_not_hide_ordinary_settings', function () {
+    $text = "general {\n    B:enabled=true\n    S:motd=Hello\n}\n";
+
+    expect(redactor()->redactFile('config/mod.cfg', $text))->toBe($text);
 });

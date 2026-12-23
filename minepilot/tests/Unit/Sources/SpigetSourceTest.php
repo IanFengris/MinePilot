@@ -43,7 +43,7 @@ final class SpigetSourceTest extends SourceTestCase
 
         $versions = $this->source()->versions('1', new ContentFilter());
 
-        $this->assertSame('https://api.spiget.org/v2/resources/1/versions/77/download', $versions[0]->downloadUrl);
+        $this->assertSame('https://api.spiget.org/v2/resources/1/versions/77/download/proxy', $versions[0]->downloadUrl);
         $this->assertSame('Free-Plugin-2.0.jar', $versions[0]->fileName);
         $this->assertSame(['1.20'], $versions[0]->gameVersions);
         $this->assertSame(['spigot', 'bukkit'], $versions[0]->loaders);

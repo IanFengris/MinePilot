@@ -13,7 +13,9 @@ use MinePilot\Enums\ActivityType;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Exceptions\ServerInConflict;
 use MinePilot\Plans\Execution\StepPreflight;
+use MinePilot\Plans\PlanExecutor;
 use MinePilot\Plans\StepHandlerRegistry;
+use MinePilot\Support\CacheKeys;
 use MinePilot\Tools\ToolContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Cache\ArrayStore;
@@ -362,4 +364,25 @@ test('test_a_refused_activity_write_does_not_discard_a_tool_result', function ()
     app(StoreActivitySink::class)->record(new ToolContext($f->user, $f->server, $f->state(), 'main', AgentRole::Main), $event);
 
     expect($f->state()->activity)->toBe([]);
+});
+
+test('test_a_dead_job_frees_its_write_lock_but_never_another_one', function () {
+    $f = (new Fx())->approve([Fx::writeStep(0, 'a.yml', 'x', null)]);
+    $key = CacheKeys::serverWriteLock($f->server->id);
+
+    Cache::lock($key, 600, $f->executionId)->get();
+    app(PlanExecutor::class)->abandon($f->request);
+    expect(Cache::lock($key, 600, 'other')->get())->toBeTrue();
+
+    app(PlanExecutor::class)->abandon($f->request);
+    expect(Cache::lock($key, 600)->get())->toBeFalse();
+});
+
+test('test_the_user_hears_about_a_plan_whose_chat_was_deleted_meanwhile', function () {
+    $f = (new Fx())->approve([Fx::writeStep(0, 'a.yml', 'x', null)]);
+    $f->store->delete($f->user->id, $f->server->id);
+
+    app(ExecutionReporter::class)->finish($f->request, $f->user, ExecutionResult::cancelled(1, 3));
+
+    expect($f->user->notifications()->count())->toBe(1);
 });

@@ -39,9 +39,10 @@ final class ChangesList
             ->where('user_id', $user->id)
             ->where('status', ChangeStatus::Applied)
             ->withExists('snapshots')
-            ->orderBy('id')
+            ->orderByDesc('id') // the newest ones, shown oldest first
             ->limit((int) config('minepilot.activity_changes_max'))
-            ->get();
+            ->get()
+            ->reverse();
 
         return $records->map(fn (ChangeRecord $record): ChangeItem => $this->item($record, $user, $server))->values()->all();
     }

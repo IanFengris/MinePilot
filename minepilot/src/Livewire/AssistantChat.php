@@ -155,7 +155,7 @@ final class AssistantChat extends Component
     public function render(): View
     {
         $user = $this->context->user();
-        $server = $this->context->server($this->serverId);
+        $server = $this->context->server($this->serverId, viewOnly: true); // it polls: an error here would pop up every second
         $page = $this->views->build($user, $server);
         $showDashboard = $this->dashboardOpen && $page->state !== null;
 

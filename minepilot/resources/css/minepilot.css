@@ -56,7 +56,7 @@
 .mp-table th, .mp-table td { padding: 0.25rem 1rem 0.25rem 0; text-align: start; font-weight: inherit; }
 .mp-table thead th { font-weight: 600; }
 .mp-diff { overflow-x: auto; border-radius: 0.5rem; padding: 0.75rem; font-size: 0.75rem; background: color-mix(in srgb, currentColor 5%, transparent); }
-.mp-diff__line { display: block; }
+.mp-diff__line { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mp-diff__line--file { font-weight: 600; opacity: 0.8; }
 .mp-diff__line--add { color: var(--success-700, green); background: color-mix(in srgb, var(--success-500, green) 12%, transparent); }
 .mp-diff__line--del { color: var(--danger-700, red); background: color-mix(in srgb, var(--danger-500, red) 12%, transparent); }

@@ -60,8 +60,11 @@ final class BackupRestoreHandler implements StepHandler
 
     public function preview(PlanStep $step, Server $server): StepPreview
     {
+        $backup = $this->backup($step, $server);
+
         return new StepPreview(__('minepilot::plans.steps.backup_restore.summary', [
-            'name' => $this->backup($step, $server)->name,
+            'name' => $backup->name,
+            'date' => $backup->createdAt?->format('Y-m-d H:i T') ?? '?', // equal plan titles give equal names
         ]));
     }
 

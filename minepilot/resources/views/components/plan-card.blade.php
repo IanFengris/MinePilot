@@ -4,9 +4,10 @@
     $levels = \MinePilot\Enums\RiskLevel::cases();
     $highest = $levels[max([0, ...array_map(static fn ($step) => array_search($step->risk, $levels, true), $plan->steps)])];
     $colors = ['low' => 'gray', 'medium' => 'warning', 'high' => 'danger'];
+    $visible = \MinePilot\Support\VisibleText::of(...);
     $approvable = $mode->canPropose() && $plan->status->isOpen();
 @endphp
-<x-filament::section compact :heading="__('minepilot::assistant.plan.heading', ['title' => $plan->title])">
+<x-filament::section compact :heading="__('minepilot::assistant.plan.heading', ['title' => $visible($plan->title)])">
     <div class="mp-stack">
         <p class="mp-row">
             <span class="mp-muted">{{ __('minepilot::assistant.plan.risk') }}</span>
@@ -19,7 +20,7 @@
                     <strong>{{ __('minepilot::assistant.plan.reviewer_notes') }}</strong>
                     <ul>
                         @foreach ($plan->reviewerNotes as $note)
-                            <li>{{ $note }}</li>
+                            <li>{{ $visible($note) }}</li>
                         @endforeach
                     </ul>
                 </div>
@@ -35,9 +36,9 @@
                         <strong>{{ $step->type->label() }}</strong>
                         <x-filament::badge :color="$colors[$step->risk->value]">{{ $step->risk->label() }}</x-filament::badge>
                     </div>
-                    <p>{{ $step->reason }}</p>
+                    <p>{{ $visible($step->reason) }}</p>
                     @if ($step->preview !== null)
-                        <p class="mp-muted mp-text">{{ $step->preview->summary }}</p>
+                        <p class="mp-muted mp-text">{{ $visible($step->preview->summary) }}</p>
                         @if ($step->preview->diff !== null)
                             <details>
                                 <summary>{{ __('minepilot::assistant.plan.diff') }}</summary>

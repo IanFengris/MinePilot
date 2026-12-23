@@ -86,9 +86,10 @@ test('test_the_plugin_stylesheet_covers_the_classes_of_the_views', function () {
 test('test_a_server_in_conflict_state_refuses_page_actions', function () {
     $f = A::make();
     $f->server->forceFill(['status' => ServerState::Suspended])->save();
-    $this->actingAs($f->user);
+    $this->actingAs(\App\Models\User::query()->findOrFail($f->server->owner_id));
 
-    expect(fn () => (new AssistantContext())->server($f->server->id))->toThrow(HttpException::class);
+    expect(fn () => (new AssistantContext())->server($f->server->id))->toThrow(HttpException::class)
+        ->and((new AssistantContext())->server($f->server->id, viewOnly: true)->id)->toBe($f->server->id);
 });
 
 test('test_a_server_in_conflict_state_is_never_written_by_a_plan', function () {

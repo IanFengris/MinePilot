@@ -154,7 +154,7 @@ final class SecretRedactor
     /** Values that cannot be a secret. */
     private function isHarmless(string $value): bool
     {
-        return preg_match('/^(?:true|false|yes|no|on|off|null|~|\{\}|\[\])?(?:\s+#.*)?$/i', trim($value)) === 1
+        return preg_match('/^(?:true|false|yes|no|on|off|null|~|\{\}|\[\]|""|\'\')?(?:\s+#.*)?$/i', trim($value)) === 1
             || str_starts_with(trim($value, " \t\"'"), RedactionRules::PLACEHOLDER_OPEN);
     }
 
@@ -172,7 +172,7 @@ final class SecretRedactor
 
         // Comments (a properties value may start with "#"), already redacted values and non-secret keys stay as they are.
         if ((! $all && ! $this->rules->isSecretKey($label))
-            || ($all && $this->isHarmless($value))
+            || $this->isHarmless(rtrim($value, ','))
             || ($format !== RedactionRules::FORMAT_PROPERTIES && str_starts_with($value, '#'))
             || str_starts_with(ltrim($value, "\"'"), RedactionRules::PLACEHOLDER_OPEN)) {
             return $match[0];

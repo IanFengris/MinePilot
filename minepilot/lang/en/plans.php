@@ -108,7 +108,7 @@ return [
         'console_command' => ['summary' => 'Run console command: :command'],
         'power' => ['summary' => 'Power action: :action'],
         'backup_create' => ['summary' => 'Create backup ":name"'],
-        'backup_restore' => ['summary' => 'Restore backup ":name" (replaces the server files)'],
+        'backup_restore' => ['summary' => 'Restore backup ":name" from :date (replaces the server files)'],
         'content_install' => [
             'summary' => 'Install :file from :source into :folder',
             'project' => 'Project: :project',

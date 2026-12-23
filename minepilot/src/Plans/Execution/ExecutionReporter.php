@@ -10,6 +10,7 @@ namespace MinePilot\Plans\Execution;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Filament\Notifications\Notification;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use MinePilot\Conversation\ActivityEvent;
@@ -60,7 +61,7 @@ final class ExecutionReporter
             $this->mutate($request, static function (ConversationState $state) use ($event): void {
                 $state->activity[] = $event;
             });
-        } catch (StorageFailed) {
+        } catch (StorageFailed|LockTimeoutException) {
             Log::channel((string) config('minepilot.log_channel'))->warning('minepilot.executor.step_not_recorded', [
                 'execution_id' => $request->executionId, 'step' => $step->index,
             ]);
@@ -87,13 +88,10 @@ final class ExecutionReporter
             $state->cancelRequested = false;
         });
 
-        if (! $written) {
-            return;
-        }
-
+        // Also when the chat is gone (logout, new conversation): the plan may have left the server half changed.
         Notification::make()->title($text)->sendToDatabase($user);
 
-        if (! $stopped && ! $result->wasCancelled()) {
+        if ($written && ! $stopped && ! $result->wasCancelled()) {
             $this->resumes->resume($request->userId, $request->serverId, $request->conversationId, $request->runId);
         }
     }

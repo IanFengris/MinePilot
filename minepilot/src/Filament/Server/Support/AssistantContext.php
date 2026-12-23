@@ -28,12 +28,13 @@ class AssistantContext
         return $user;
     }
 
-    public function server(int $serverId): Server
+    /** @param bool $viewOnly true to only show the chat, for example while the user's own backup restore runs */
+    public function server(int $serverId, bool $viewOnly = false): Server
     {
         $server = $this->user()->accessibleServers()->whereKey($serverId)->first();
         abort_unless($server instanceof Server, self::HTTP_NOT_FOUND);
         // An open tab must not keep working on a suspended, installing, restoring or transferring server.
-        abort_if($server->isInConflictState(), self::HTTP_CONFLICT);
+        abort_if(! $viewOnly && $server->isInConflictState(), self::HTTP_CONFLICT);
 
         return $server;
     }

@@ -115,6 +115,9 @@ final class CompatibilityCheckerTest extends SourceTestCase
         $oldVersion = [new InstalledContent('Thing', '0.9', 'thing-0.9.jar', ContentKind::Plugin)];
         $this->assertFalse($this->checker()->check($this->version(), $this->server(), $oldVersion)->ok);
 
+        $base = [new InstalledContent('Th', '1', 'th-1.jar', ContentKind::Plugin), new InstalledContent('Thing-Core', '1', 'thing-core-1.jar', ContentKind::Plugin)];
+        $this->assertTrue($this->checker()->check($this->version(), $this->server(), $base)->ok);
+
         $other = [new InstalledContent('Thingamajig', '1', 'thingamajig-1.jar', ContentKind::Plugin)];
         $this->assertTrue($this->checker()->check($this->version(), $this->server(), $other)->ok);
     }

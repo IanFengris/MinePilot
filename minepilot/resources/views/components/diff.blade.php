@@ -10,5 +10,5 @@
         str_starts_with($line, '-') => 'mp-diff__line--del',
         str_starts_with($line, '@@') => 'mp-diff__line--hunk',
         default => '',
-    } }}">{{ $line }}</span>@endforeach</code></pre>
+    } }}">{{ \MinePilot\Support\VisibleText::of($line) }}</span>@endforeach</code></pre>
 @endif

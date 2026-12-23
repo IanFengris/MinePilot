@@ -31,10 +31,16 @@ final class RedactionRules
     public const FORMAT_TEXT = 'text';
 
     /** Keys whose value is a secret (plan section 9). Deliberately broad: over-redacting is the safe side. */
-    private const KEY_WORDS = '(?:(?<!by|com)pass(?!eng|ive)|pwd|secret|token|credential|(?:api|access|private)[_-]?key)';
+    private const KEY_WORDS = '(?:(?<!by|com)pass(?!eng|ive)|pwd|secret|token|credential|(?:api|access|private|license|encryption|client)[_-]?key)';
 
     /** Files that are secrets as a whole (Velocity's forwarding secret). Compared case-insensitively. */
-    private const FULLY_REDACTED_FILES = ['forwarding.secret'];
+    private const FULLY_REDACTED_FILES = ['forwarding.secret', 'id_rsa', 'id_ed25519'];
+
+    /** Key files, such as Floodgate's key.pem and Votifier's private.key. */
+    private const FULLY_REDACTED_EXTENSIONS = ['pem', 'key', 'ppk'];
+
+    /** Keys that only sound secret: the value is a file name. */
+    private const HARMLESS_KEYS = ['forwarding-secret-file'];
 
     /** @var array<string, string> file extension => format */
     private const EXTENSIONS = [
@@ -53,18 +59,21 @@ final class RedactionRules
         'xml' => self::FORMAT_TEXT,
         'txt' => self::FORMAT_TEXT,
         'sk' => self::FORMAT_TEXT,
+        'sh' => self::FORMAT_TEXT,
+        'bat' => self::FORMAT_TEXT,
+        'ps1' => self::FORMAT_TEXT,
     ];
 
     /**
      * One regex per format with the named groups "key", "sep" and "value" (and optionally "pre").
      * The value group is replaced; everything else is kept as it was. "pre" also takes the "+"/"-" marker of
      * a diff line, and the comment sign of a commented-out setting: there the key must be one word, so that
-     * ordinary sentences in comments stay readable.
+     * ordinary sentences in comments stay readable. Old Forge files put a type in front of the key ("S:password=x").
      *
      * @var array<string, string>
      */
     private const LINE_PATTERNS = [
-        self::FORMAT_PROPERTIES => '/^(?<pre>[+\-]?+[ \t]*+(?:[#!;]++[ \t]*(?=[\w.\-]+[ \t]*[=:]))?)(?<key>[^\s#!=:][^=:\r\n]*?)(?<sep>[ \t]*[=:][ \t]*)(?<value>[^\r\n]+)/m',
+        self::FORMAT_PROPERTIES => '/^(?<pre>[+\-]?+[ \t]*+(?:[#!;]++[ \t]*(?=[\w.\-]+[ \t]*[=:]))?(?:[A-Z]:(?=[^=\r\n]+=))?)(?<key>[^\s#!=:][^=:\r\n]*?)(?<sep>[ \t]*[=:][ \t]*)(?<value>[^\r\n]+)/m',
         self::FORMAT_YAML => '/^(?<pre>[+\-]?+[ \t]*(?:#++[ \t]*(?=(?:-[ \t]+)?["\']?[\w.\-]+["\']?[ \t]*:[ \t]))?(?:-[ \t]+)?)(?<key>"[^"\r\n]+"|\'[^\'\r\n]+\'|[^\s#:\'"][^:\r\n]*?)(?<sep>[ \t]*:[ \t]+)(?<value>[^\r\n]+)/m',
         self::FORMAT_TOML => '/^(?<pre>[+\-]?+[ \t]*+(?:#++[ \t]*)?)(?<key>[A-Za-z0-9_.\-"\']+)(?<sep>[ \t]*=[ \t]*)(?<value>"""[\s\S]*?"""[^\r\n]*|\'\'\'[\s\S]*?\'\'\'[^\r\n]*|[^\r\n]+)/m',
         self::FORMAT_JSON => '/(?<key>"[^"\\\\\r\n]+")(?<sep>\s*:\s*)(?<value>"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"|-?[\w.+\-]+)/',
@@ -86,14 +95,15 @@ final class RedactionRules
     public const SECTION_PATTERN = '/^(?<head>[+\- ]?[ \t]*\[+[ \t]*(?<key>[^\[\]\r\n]+?)[ \t]*\]+[^\r\n]*)(?<body>(?:\r?\n(?![+\- ]?[ \t]*\[)[^\r\n]*)*+)/m';
 
     /**
-     * Extra places a secret can sit in, whatever the format: inline maps ("{user: a, password: b}") and URL
-     * parameters ("?password=b").
+     * Extra places a secret can sit in, whatever the format: inline maps ("{user: a, password: b}"), URL
+     * parameters ("?password=b") and environment lists ("- RCON_PASSWORD=b").
      *
      * @var list<string>
      */
     private const INLINE_PATTERNS = [
         '/(?<pre>[{,][ \t]*)(?<key>["\']?[\w.\-]+["\']?)(?<sep>[ \t]*[:=](?![:=])[ \t]*)(?<value>"(?:[^"\\\\\r\n]|\\\\.)*"|\'[^\'\r\n]*\'|[^\s,}\[{"\'][^,}\r\n]*)/',
         '/(?<pre>[?&;])(?<key>[\w.\-]+)(?<sep>=)(?<value>[^&;\s"\'<>]+)/',
+        '/^(?<pre>[+\-]?[ \t]*-[ \t]+["\']?)(?<key>[\w.\-]+)(?<sep>=)(?<value>[^\s"\']+)/m',
     ];
 
     /**
@@ -104,23 +114,27 @@ final class RedactionRules
      */
     private const FREE_TEXT_PATTERNS = [
         'api_key' => '/(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}/',
-        'github_token' => '/ghp_[A-Za-z0-9]{36}/',
+        'github_token' => '/gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{50,}/',
+        'private_key' => '/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\K[\s\S]+?(?=-----END|\z)/',
+        'discord_token' => '/(?<![\w\-.])[MNO][\w\-]{23,27}\.[\w\-]{6}\.[\w\-]{27,}/',
+        'telegram_token' => '/(?<![\w\-:])\d{8,10}:AA[\w\-]{33}(?![\w\-])/',
         'jwt' => '/eyJ[\w-]+\.[\w-]+\.[\w-]+/',
         'bearer_token' => '/\bBearer\s+\K[A-Za-z0-9._~+\/\-]{16,}=*/',
         'url_password' => '~\w://[^\s/:@"\'<>]*:\K[^\s/"\'<>]+(?=@)~',
         'webhook' => '~discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/\K[\w\-]+~i',
+        'slack_webhook' => '~hooks\.slack\.com/services/\K[\w/]+~i',
     ];
 
     public function isSecretKey(string $key): bool
     {
-        return preg_match('/'.self::KEY_WORDS.'/i', $key) === 1;
+        return preg_match('/'.self::KEY_WORDS.'/i', $key) === 1 && ! in_array(strtolower($key), self::HARMLESS_KEYS, true);
     }
 
     /** Format of a config file by its extension, or null when the file is not structured config. */
     public function formatFor(string $path): ?string
     {
         $name = $this->originalName($path);
-        if (str_starts_with($name, '.env.')) {
+        if (preg_match('/^\.env[._\-]/', $name) === 1) {
             return self::FORMAT_PROPERTIES;
         }
 
@@ -148,7 +162,10 @@ final class RedactionRules
     /** The whole file is a secret, so no part of it may be shown. */
     public function isFullySecretFile(string $path): bool
     {
-        return in_array($this->originalName($path), self::FULLY_REDACTED_FILES, true);
+        $name = $this->originalName($path);
+
+        return in_array($name, self::FULLY_REDACTED_FILES, true)
+            || in_array(pathinfo($name, PATHINFO_EXTENSION), self::FULLY_REDACTED_EXTENSIONS, true);
     }
 
     /** Lower-case file name without backup suffixes: "server.properties.bak" => "server.properties". */
@@ -158,7 +175,7 @@ final class RedactionRules
         do {
             $before = $name;
             // Keep the name on a regex error: an emptied name would skip redaction altogether.
-            $name = preg_replace('/(?:~|\.(?:bak|old|orig|backup|save|disabled)\d*+|[._\-]\d++)$/', '', $name) ?? $name;
+            $name = preg_replace('/(?:~|[._\-](?:bak|old|orig|backup|save|disabled|new|tmp|temp|copy)\d*+|[._\-]\d++)$/', '', $name) ?? $name;
             // ".txt" is only a backup suffix when a known file name is left.
             if (str_ends_with($name, '.txt')) {
                 $rest = $this->originalName(substr($name, 0, -4));

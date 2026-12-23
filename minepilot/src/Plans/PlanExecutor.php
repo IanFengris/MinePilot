@@ -62,7 +62,7 @@ final class PlanExecutor
             return;
         }
 
-        $lock = Cache::lock(CacheKeys::serverWriteLock($request->serverId), (int) config('minepilot.executor_lock_seconds'));
+        $lock = Cache::lock(CacheKeys::serverWriteLock($request->serverId), (int) config('minepilot.executor_lock_seconds'), $request->executionId);
 
         try {
             $lock->block(
@@ -93,6 +93,8 @@ final class PlanExecutor
     public function abandon(ExecutionRequest $request): void
     {
         try {
+            // A killed job never releases its lock, and nobody could roll back until it expires. Only the owner's lock is freed.
+            Cache::restoreLock(CacheKeys::serverWriteLock($request->serverId), $request->executionId)->release();
             $this->reporter->abandon($request);
         } catch (Throwable $e) {
             $this->log->channel((string) config('minepilot.log_channel'))->error('minepilot.executor.abandon_failed', [

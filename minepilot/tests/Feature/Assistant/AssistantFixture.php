@@ -40,7 +40,7 @@ final class AssistantFixture
                 return $this->viewer;
             }
 
-            public function server(int $serverId): Server
+            public function server(int $serverId, bool $viewOnly = false): Server
             {
                 return $this->viewed;
             }

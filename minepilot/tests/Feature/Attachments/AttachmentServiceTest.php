@@ -147,7 +147,8 @@ test('test_accepts_a_real_png_and_a_zip', function () {
     $archive = attService()->store($user, $server, attFile('world.zip', (string) file_get_contents($zipPath)));
 
     expect($png->kind)->toBe(AttachmentKind::Image)->and($png->mime)->toBe('image/png')
-        ->and($archive->kind)->toBe(AttachmentKind::Zip);
+        ->and($archive->kind)->toBe(AttachmentKind::Zip)
+        ->and(attService()->forMessage($user, $server, [$archive->id], null)[0]->text)->toContain('a.txt (1 B)');
 });
 
 test('test_another_users_attachment_id_is_unusable', function () {

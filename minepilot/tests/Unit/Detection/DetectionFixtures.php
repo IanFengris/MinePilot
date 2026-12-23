@@ -67,7 +67,7 @@ final class DetectionFixtures
     /** @param array<string, string> $variables env name => value */
     public static function server(int $id, string $eggName = 'Generic', array $variables = [], int $eggId = 0): Server
     {
-        $egg = (new Egg())->forceFill(['id' => $eggId ?: $id, 'name' => $eggName, 'tags' => [], 'docker_images' => [], 'startup' => 'java -jar server.jar']);
+        $egg = (new Egg())->forceFill(['id' => $eggId ?: $id, 'name' => $eggName, 'tags' => [], 'docker_images' => [], 'startup_commands' => ['Default' => 'java -jar server.jar']]);
         $server = (new Server())->forceFill(['id' => $id, 'egg_id' => $egg->id, 'startup' => 'java -jar server.jar', 'image' => 'java_21']);
         $vars = array_map(
             fn (string $name, string $value) => (new EggVariable())->forceFill(['env_variable' => $name, 'server_value' => $value, 'default_value' => '']),

@@ -32,6 +32,7 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - A ChatGPT sign-in becomes the default connection when the user has none.
 - Automatic compaction counts the messages added since the last AI answer.
 - The release zip contains only files tracked by git.
+- Software detection looks at the egg's startup commands when a server has no startup command of its own.
 
 ### Security
 - Path and URL guards, secret redaction, access checks at propose, approve and execute. See `docs/security.md`.

@@ -25,15 +25,15 @@ final class ServerMetadataReader
     public function facts(Server $server): EggFacts
     {
         $egg = $server->egg;
-        $images = array_values(array_map('strval', array_values((array) ($egg?->docker_images ?? []))));
+        $images = array_values(array_map('strval', array_values((array) ($egg->docker_images ?? []))));
         $images[] = (string) $server->image;
 
         return new EggFacts(
             $server->egg_id === null ? null : (int) $server->egg_id,
-            (string) ($egg?->name ?? ''),
-            array_values(array_map('strval', (array) ($egg?->tags ?? []))),
+            (string) ($egg->name ?? ''),
+            array_values(array_map('strval', (array) ($egg->tags ?? []))),
             $images,
-            (string) ($server->startup ?: ($egg?->startup ?? '')),
+            (string) ($server->startup ?: implode("\n", $egg->startup_commands ?? [])),
         );
     }
 

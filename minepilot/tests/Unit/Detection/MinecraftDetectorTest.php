@@ -27,6 +27,15 @@ test('test_detects_software_from_egg_name_without_any_file_access', function () 
     expect($detected->software)->toBe(ServerSoftware::Paper)->and($detected->edition)->toBe(Edition::Java);
 });
 
+test('test_detects_software_from_the_egg_startup_commands_when_the_server_has_none', function () {
+    $server = DetectionFixtures::server(2101)->forceFill(['startup' => '']);
+    $server->egg->forceFill(['startup_commands' => ['Default' => 'java -jar server.jar', 'Purpur' => 'java -jar purpur.jar']]);
+
+    $detected = DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway())->detect($server, false);
+
+    expect($detected->software)->toBe(ServerSoftware::Purpur);
+});
+
 test('test_private_file_data_is_hidden_unless_caller_may_read_files', function () {
     $gateway = DetectionFixtures::tree(ServerSoftware::Paper)->put('version_history.json', '{"currentVersion":"1.21.4-123-abc (MC: 1.21.4)"}');
     $detector = DetectionFixtures::detector($gateway);

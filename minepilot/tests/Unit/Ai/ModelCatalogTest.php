@@ -127,10 +127,26 @@ final class ModelCatalogTest extends AdapterTestCase
         $selector = $this->selector();
 
         $this->assertSame('claude-haiku-5-5', $selector->pick($this->state(ChatMode::Ask, 'what is a creeper?'), $connection));
-        $this->assertSame('claude-sonnet-5-5', $selector->pick($this->state(ChatMode::Agent, 'add a plugin'), $connection));
-        $this->assertSame('claude-opus-5-5', $selector->pick($this->state(ChatMode::Ask, 'my server keeps lagging'), $connection));
-        $this->assertSame('claude-opus-5-5', $selector->pick($this->state(ChatMode::Agent, 'Why the crash?'), $connection));
-        $this->assertSame('claude-opus-5-5', $selector->pick($this->state(ChatMode::Ask, 'hello', subagents: true), $connection));
+        $this->assertSame('claude-sonnet-5-6', $selector->pick($this->state(ChatMode::Agent, 'add a plugin'), $connection));
+        $this->assertSame('claude-opus-5-6', $selector->pick($this->state(ChatMode::Ask, 'my server keeps lagging'), $connection));
+        $this->assertSame('claude-opus-5-6', $selector->pick($this->state(ChatMode::Agent, 'Why the crash?'), $connection));
+        $this->assertSame('claude-opus-5-6', $selector->pick($this->state(ChatMode::Ask, 'hello', subagents: true), $connection));
+    }
+
+    public function test_auto_prefers_the_best_known_model_over_the_providers_list_order(): void
+    {
+        Cache::flush();
+        Http::fake(['api.anthropic.com/*' => Http::response(['data' => [['id' => 'claude-old-1'], ['id' => 'claude-sonnet-5-5'], ['id' => 'claude-sonnet-5-6-20261201']]])]);
+        $selector = $this->app->make(AutoModelSelector::class);
+
+        $this->assertSame('claude-sonnet-5-6-20261201', $selector->pick($this->state(ChatMode::Agent, 'add a plugin'), $this->connection(ProviderType::Anthropic)));
+    }
+
+    public function test_ollama_models_never_claim_more_context_than_is_requested(): void
+    {
+        foreach ($this->app->make(StaticModelCatalog::class)->forProvider(ProviderType::Ollama) as $model) {
+            $this->assertLessThanOrEqual(StaticModelCatalog::DEFAULT_CONTEXT_WINDOW, $model->contextWindow);
+        }
     }
 
     public function test_auto_matches_optimise_in_both_spellings_but_not_unrelated_words(): void

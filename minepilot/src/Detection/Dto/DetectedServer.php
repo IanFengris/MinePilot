@@ -25,6 +25,7 @@ final readonly class DetectedServer
         public ?string $mcVersion = null,
         public bool $versionFromFiles = false,
         public array $properties = [],
+        public ?string $publicVersion = null,
     ) {
     }
 
@@ -36,16 +37,16 @@ final readonly class DetectedServer
     /** Copy without anything that was read from private files. */
     public function withoutPrivateData(): self
     {
-        return new self($this->software, $this->edition, $this->versionFromFiles ? null : $this->mcVersion);
+        return new self($this->software, $this->edition, $this->versionFromFiles ? $this->publicVersion : $this->mcVersion);
     }
 
     /** Copy that follows an admin's EggMapping instead of the automatic result. */
     public function withSoftware(ServerSoftware $software, Edition $edition): self
     {
-        return new self($software, $edition, $this->mcVersion, $this->versionFromFiles, $this->properties);
+        return new self($software, $edition, $this->mcVersion, $this->versionFromFiles, $this->properties, $this->publicVersion);
     }
 
-    /** @return array{software: string, edition: string, mc_version: ?string, version_from_files: bool, properties: array<string, string>} */
+    /** @return array{software: string, edition: string, mc_version: ?string, version_from_files: bool, properties: array<string, string>, public_version: ?string} */
     public function toArray(): array
     {
         return [
@@ -54,10 +55,11 @@ final readonly class DetectedServer
             'mc_version' => $this->mcVersion,
             'version_from_files' => $this->versionFromFiles,
             'properties' => $this->properties,
+            'public_version' => $this->publicVersion,
         ];
     }
 
-    /** @param array{software: string, edition: string, mc_version: ?string, version_from_files: bool, properties: array<string, string>} $data */
+    /** @param array{software: string, edition: string, mc_version: ?string, version_from_files: bool, properties: array<string, string>, public_version?: ?string} $data */
     public static function fromArray(array $data): self
     {
         return new self(
@@ -66,6 +68,7 @@ final readonly class DetectedServer
             $data['mc_version'],
             $data['version_from_files'],
             $data['properties'],
+            $data['public_version'] ?? null, // missing in results cached before this field existed
         );
     }
 }

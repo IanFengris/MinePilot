@@ -155,6 +155,9 @@ test('test_chatgpt_card_is_hidden_when_admin_disables_it', function () {
 
     config()->set('minepilot.chatgpt_plan_login', false);
     expect($has())->toBeFalse();
+
+    (new FakeOAuthConnector())->importCredentials($user, ['access_token' => 'at', 'email' => 'me@example.test']);
+    expect($has())->toBeTrue(); // a stored sign-in can still be deleted
 });
 
 test('test_disconnecting_chatgpt_goes_through_the_connector', function () {

@@ -26,6 +26,9 @@ use Throwable;
  */
 final class PelicanBackupGateway
 {
+    /** Matches nothing. With an empty list the node skips everything in the server's .pelicanignore instead. */
+    private const IGNORE_NOTHING = '/.minepilot-ignore-nothing';
+
     public function __construct(
         private readonly DaemonRepositories $repositories,
         private readonly DaemonErrorMapper $errors,
@@ -47,7 +50,7 @@ final class PelicanBackupGateway
     public function create(Server $server, string $name): BackupInfo
     {
         // The node finishes the backup later; callers poll list() for completion.
-        return $this->toInfo($this->errors->run(fn (): Backup => $this->initiateBackup->handle($server, $name)));
+        return $this->toInfo($this->errors->run(fn (): Backup => $this->initiateBackup->setIgnoredFiles([self::IGNORE_NOTHING])->handle($server, $name)));
     }
 
     public function restore(Server $server, string $backupUuid, User $actor): void

@@ -12,11 +12,14 @@ use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use MinePilot\Access\AccessGuard;
 use MinePilot\Ai\Dto\ChatRequest;
+use MinePilot\Ai\Dto\ToolDefinition;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Exceptions\NoAiConnection;
 use MinePilot\Tools\ToolRegistry;
+use MinePilot\Tools\Web\WebSearchTool;
+use MinePilot\Web\WebSearchService;
 use Throwable;
 
 /**
@@ -39,6 +42,7 @@ final class AgentOrchestrator
         private readonly ResponseApplier $responses,
         private readonly RunFinisher $finisher,
         private readonly RunNotifier $notifier,
+        private readonly WebSearchService $search,
     ) {
     }
 
@@ -102,14 +106,19 @@ final class AgentOrchestrator
         $adapter = $this->providers->adapterFor($connection);
         $model = $this->models->resolve($state, $connection);
         $built = $this->context->prepare($ref, $state, $user, $server, $role, $model);
+        $tools = $this->tools->definitionsFor($state->mode, $role);
+        $native = $adapter->supportsNativeWebSearch() && ! $this->search->isConfigured();
+        if ($native) { // never both: Anthropic refuses a request with two tools called "web_search"
+            $tools = array_values(array_filter($tools, static fn (ToolDefinition $tool): bool => $tool->name !== WebSearchTool::NAME));
+        }
 
         $request = new ChatRequest(
             $model->id,
             $built->systemPrompt,
             $built->messages,
-            $this->tools->definitionsFor($state->mode, $role),
+            $tools,
             (int) config('minepilot.response_reserve_tokens'),
-            $adapter->supportsNativeWebSearch(),
+            $native,
         );
 
         return $this->responses->apply($ref, $user, $server, $role, $this->ai->call($ref, $adapter, $request));

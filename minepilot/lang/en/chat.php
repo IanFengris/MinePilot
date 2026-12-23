@@ -38,6 +38,7 @@ return [
         'exclusion_too_long' => 'The path or pattern is too long. The limit is :limit characters.',
         'exclusions_full' => 'You can exclude at most :limit paths. Remove one first.',
         'unexpected' => 'Something went wrong while the assistant was working. Send "continue" to try again.',
+        'answer_cut' => 'The answer was cut off at the length limit. Reply to continue.',
         'step_limit' => 'I stopped to avoid an endless loop. Reply to continue.',
         'dispatch_failed' => 'The plan was approved, but it could not be queued for execution (the queue is not available). Nothing was changed on the server. Ask me to propose the plan again.',
     ],

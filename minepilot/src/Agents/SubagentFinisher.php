@@ -47,6 +47,7 @@ final class SubagentFinisher
                 // SECURITY: after Stop nothing may be resumed; the run is closed to idle instead (S2).
                 if ($state->cancelRequested) {
                     $this->close($state, $ref, $token);
+                    $this->forget($state, $agentIds);
 
                     return;
                 }
@@ -58,6 +59,7 @@ final class SubagentFinisher
                 }
                 $text = $this->reports->format($token, $this->reports->collect($state, $token, $agentIds));
                 $deliver = $this->deliver($state, $token, $text) && $resumable;
+                $this->forget($state, $agentIds);
             });
         } catch (StaleRun) {
             return;
@@ -66,6 +68,16 @@ final class SubagentFinisher
         if ($deliver) {
             $this->resumes->resume($ref->userId, $ref->serverId, $ref->conversationId, $ref->runId);
         }
+    }
+
+    /**
+     * The transcripts are only needed until the report exists; kept, they would be saved again with every change.
+     *
+     * @param list<string> $agentIds
+     */
+    private function forget(ConversationState $state, array $agentIds): void
+    {
+        $state->subagents = array_diff_key($state->subagents, array_flip($agentIds));
     }
 
     /** Stop was pressed while subagents worked: answer the placeholder, record "stopped" and give the run back. */

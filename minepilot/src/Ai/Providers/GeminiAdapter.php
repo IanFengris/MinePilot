@@ -22,9 +22,7 @@ use MinePilot\Models\AiConnection;
  *
  * API: POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent with
  * header x-goog-api-key (API version v1beta; read from aistudio.google.com on 2026-12-22).
- * Function tools use functionDeclarations, web search is the googleSearch tool, GET /v1beta/models
- * lists models. UNVERIFIED against a live key: combining functionDeclarations and googleSearch in
- * one request (documented for Gemini 3 models). Never logs prompts, responses or the key.
+ * Function tools use functionDeclarations, GET /v1beta/models lists models. Never logs prompts, responses or the key.
  */
 final class GeminiAdapter implements ProviderAdapter
 {
@@ -79,7 +77,9 @@ final class GeminiAdapter implements ProviderAdapter
 
     public function supportsNativeWebSearch(): bool
     {
-        return true;
+        // Every chat step sends function tools, and Gemini refuses googleSearch next to them without the preview-only
+        // includeServerSideToolInvocations flag (Gemini 3 and later).
+        return false;
     }
 
     /** @param array<string, mixed> $row one entry of the models list */

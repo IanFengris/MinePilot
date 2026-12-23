@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 use MinePilot\Agents\AgentOrchestrator;
 use MinePilot\Agents\StepOutcome;
+use MinePilot\Ai\Dto\ChatResponse;
+use MinePilot\Ai\Dto\StopReason;
+use MinePilot\Ai\Dto\Usage;
 use MinePilot\Enums\ActivityType;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\ChatMode;
@@ -16,6 +19,7 @@ use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\ProviderError;
 use MinePilot\Jobs\RunAgentStepJob;
 use MinePilot\Plans\ConversationRef;
+use MinePilot\Tests\Fakes\FakeProviderAdapter;
 use MinePilot\Tests\Feature\Chat\ChatFixture as F;
 
 test('test_text_only_turn_stores_both_messages_and_ends_idle', function () {
@@ -227,4 +231,27 @@ test('test_repeated_tool_call_ids_do_not_lose_the_second_result', function () {
     expect($results)->toHaveCount(2)
         ->and($results[0]->toolCallId)->not->toBe($results[1]->toolCallId)
         ->and($f->state()->messages[5]->toolCalls[0]->id)->toBe($results[1]->toolCallId);
+});
+
+test('test_a_provider_with_its_own_search_never_gets_two_web_search_tools', function () {
+    $f = F::make();
+    $adapter = (new FakeProviderAdapter(nativeWebSearch: true))->queueText('a')->queueText('b');
+    $f->useAdapter($adapter);
+
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi');
+    config(['minepilot.searxng_url' => 'https://search.example']);
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi');
+
+    $names = fn (int $i): array => array_map(fn ($tool) => $tool->name, $adapter->requests[$i]->tools);
+    expect($adapter->requests[0]->nativeWebSearch)->toBeTrue()->and($names(0))->not->toContain('web_search')->toContain('fetch_page')
+        ->and($adapter->requests[1]->nativeWebSearch)->toBeFalse()->and($names(1))->toContain('web_search');
+});
+
+test('test_an_answer_cut_at_the_length_limit_says_so', function () {
+    $f = F::make();
+    $f->adapter->queue(new ChatResponse('', [], new Usage(1, 1), StopReason::MAX_TOKENS));
+
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi');
+
+    expect($f->state()->messages[1]->text)->toBe(__('minepilot::chat.errors.answer_cut'));
 });

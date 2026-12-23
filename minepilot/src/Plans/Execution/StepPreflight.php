@@ -34,9 +34,7 @@ final class StepPreflight
     /** @throws \MinePilot\Exceptions\MinePilotException */
     public function check(User $user, Server $server, PlanStep $step, StepHandler $handler): void
     {
-        if ($server->isInConflictState()) {
-            throw new ServerInConflict();
-        }
+        $this->assertFree($server);
 
         // SECURITY: the same checker as propose and approve (AI keys, native keys incl. file.archive, power
         // action, PathGuard for every path), so a permission revoked after approval blocks the step.
@@ -50,11 +48,21 @@ final class StepPreflight
      * Compares the file with the approved base hash again. StepRunner calls this a second time after the
      * backup, because a full backup can take minutes (review R-2 S2).
      *
-     * @throws FileChangedSinceProposal
+     * @throws FileChangedSinceProposal|ServerInConflict
      */
     public function recheck(Server $server, PlanStep $step, StepHandler $handler): void
     {
+        $this->assertFree($server);
         $this->assertUnchanged($server, $step, $handler);
+    }
+
+    /** @throws ServerInConflict */
+    private function assertFree(Server $server): void
+    {
+        // Read again: the plan may have waited minutes since the job loaded the server.
+        if ($server->refresh()->isInConflictState()) {
+            throw new ServerInConflict();
+        }
     }
 
     /** @throws FileChangedSinceProposal */

@@ -53,7 +53,8 @@ final class DetectionRules
     /** Whether the egg itself (name, tags, images, startup) says Minecraft; files can be anything a user uploads. */
     public function isMinecraftEgg(EggFacts $facts): bool
     {
-        return str_contains($facts->haystack(), 'minecraft') || $this->byEgg($facts) !== null;
+        // "Vanilla" alone says nothing: there are Terraria and Rust eggs with that name.
+        return str_contains($facts->haystack(), 'minecraft') || ! in_array($this->byEgg($facts), [null, ServerSoftware::Vanilla], true);
     }
 
     /**

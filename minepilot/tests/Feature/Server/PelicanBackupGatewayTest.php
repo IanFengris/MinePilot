@@ -42,6 +42,8 @@ final class PelicanBackupGatewayTest extends FeatureTestCase
     {
         $server = Mockery::mock(Server::class)->makePartial();
         $service = Mockery::mock(InitiateBackupService::class);
+        // An empty list would make the node skip everything in .pelicanignore.
+        $service->shouldReceive('setIgnoredFiles')->once()->with(['/.minepilot-ignore-nothing'])->andReturnSelf();
         $service->shouldReceive('handle')->once()->with($server, 'before-plan')
             ->andReturn((new Backup())->forceFill(['uuid' => 'u3', 'name' => 'before-plan', 'bytes' => 0]));
 

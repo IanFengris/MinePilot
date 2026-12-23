@@ -13,6 +13,7 @@ use MinePilot\Conversation\Compaction\SummaryModel;
 use MinePilot\Conversation\Compaction\TranscriptBuilder;
 use MinePilot\Enums\ActivityStatus;
 use MinePilot\Enums\ActivityType;
+use MinePilot\Enums\MessageRole;
 use MinePilot\Exceptions\ProviderError;
 use MinePilot\Security\SecretRedactor;
 use MinePilot\Security\UntrustedContent;
@@ -44,7 +45,7 @@ final class Compactor
     public function compact(int $userId, int $serverId, string $conversationId, string $runId): bool
     {
         $state = $this->store->get($userId, $serverId);
-        $until = $state === null ? 0 : count($state->messages) - self::KEEP_RECENT_MESSAGES;
+        $until = $state === null ? 0 : $this->beforeResults($state, count($state->messages) - self::KEEP_RECENT_MESSAGES);
         if ($state === null || ! $this->matches($state, $conversationId, $runId) || $until <= $state->summarizedUntil) {
             return false;
         }
@@ -53,7 +54,11 @@ final class Compactor
         $slice = array_slice($state->messages, $from, $until - $from);
         // The transcript is capped; only the messages that fit are summarised now, the rest on the next round.
         $slice = array_slice($slice, 0, $this->transcripts->fitCount($state->summary, $slice));
-        $until = $from + count($slice);
+        $until = $this->beforeResults($state, $from + count($slice));
+        if ($until <= $from) {
+            return false;
+        }
+        $slice = array_slice($slice, 0, $until - $from);
         $transcript = $this->transcripts->build($state->summary, $slice);
 
         try {
@@ -66,6 +71,16 @@ final class Compactor
         }
 
         return $this->store($userId, $serverId, $conversationId, $runId, $from, $until, $this->redactor->redactText($summary));
+    }
+
+    /** Keeps tool results with their call: alone they are dropped, and the model would never see what it just asked for. */
+    private function beforeResults(ConversationState $state, int $until): int
+    {
+        while ($until > 0 && ($state->messages[$until] ?? null)?->role === MessageRole::Tool) {
+            $until--;
+        }
+
+        return $until;
     }
 
     /**

@@ -270,3 +270,21 @@ test('test_content_install_removes_a_download_the_node_did_not_confirm', functio
     expect(fn () => $handler->execute($step, $f->server))->toThrow(InvalidPlan::class)
         ->and($f->gateway->deleted)->toBe(['plugins/WorldEdit.jar']);
 });
+
+test('test_file_write_keeps_windows_line_endings_and_shows_only_real_changes', function () {
+    $f = F::make();
+    $f->gateway->put('a.yml', "a: 1\r\nb: 2\r\n");
+
+    [, $ok, $step] = runStep($f, StepType::FileWrite, ['path' => 'a.yml', 'content' => "a: 1\nb: 3\n"]);
+
+    expect($ok)->toBeTrue()->and($f->gateway->files['a.yml'])->toBe("a: 1\r\nb: 3\r\n")
+        ->and($step->preview->diff)->not->toContain('-a: 1');
+});
+
+test('test_file_write_refuses_a_file_that_is_not_utf8', function () {
+    $f = F::make();
+    $f->gateway->put('a.yml', "motd: \xFC\n");
+
+    expect(fn () => runStep($f, StepType::FileWrite, ['path' => 'a.yml', 'content' => "motd: ?\n"]))->toThrow(InvalidPlan::class);
+    expect($f->gateway->files['a.yml'])->toBe("motd: \xFC\n");
+});

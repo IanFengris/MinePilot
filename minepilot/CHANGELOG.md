@@ -21,6 +21,22 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - PocketMine `.phar` plugins can be installed (from GitHub Releases or direct URLs).
 
 ### Fixed
+- Claude chats no longer send two tools called `web_search`, which Anthropic refuses. With SearXNG configured it is
+  used instead of the provider's own search.
+- Gemini requests no longer mix Google Search with function tools, which most models refuse; web search with Gemini
+  needs SearXNG.
+- Full backups made by a plan contain every file, also those listed in the server's `.pelicanignore`.
+- Compaction keeps fresh tool results together with their call, so the AI no longer loses files it just read.
+- Ollama chats are compacted before Ollama would cut old messages silently.
+- Files with Windows line endings keep them, and their diff shows only the real changes. Files that are not UTF-8 are
+  no longer edited, because their special characters would be damaged.
+- A plan stops when the server was suspended, transferred or reinstalled while it ran.
+- The automatic rollback summary counts changes that only the full backup can undo.
+- "Auto" prefers the best known model instead of the first one the provider lists.
+- An answer cut at the length limit says so; finished subagents no longer slow the chat down.
+- The Minecraft version comes from the installed server, not from a changed startup variable; eggs only called
+  "Vanilla" (such as Terraria) are no longer enabled.
+- A stored ChatGPT sign-in can be deleted after the admin turned the sign-in off.
 - The AI sees every tool result with Ollama and other providers that reuse call ids.
 - Switching from Gemini to another provider keeps an existing chat usable.
 - A small compressed web page can no longer unpack to gigabytes on the panel's disk.

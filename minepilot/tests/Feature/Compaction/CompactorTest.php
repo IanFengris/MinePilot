@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Conversation\Compactor;
 use MinePilot\Conversation\Compaction\TranscriptBuilder;
 use MinePilot\Conversation\ConversationState;
@@ -206,4 +207,20 @@ test('test_the_manual_compact_job_has_a_timeout_from_config', function () {
     config(['minepilot.compaction_job_timeout_seconds' => 77]);
 
     expect((new CompactConversationJob(1, 2, 'c', 'r'))->timeout)->toBe(77);
+});
+
+test('test_fresh_tool_results_stay_together_with_their_call', function () {
+    $state = $this->store->update(COMPACT_USER, COMPACT_SERVER, function (ConversationState $s): void {
+        $now = CarbonImmutable::now();
+        $calls = array_map(static fn (int $i): ToolCall => new ToolCall('c'.$i, 'read_file', []), range(1, 8));
+        $s->messages = [new StoredMessage('u', MessageRole::User, 'q', $now), new StoredMessage('a', MessageRole::Assistant, '', $now, $calls)];
+        foreach ($calls as $call) {
+            $s->messages[] = new StoredMessage('t'.$call->id, MessageRole::Tool, 'content', $now, [], $call->id);
+        }
+    });
+    $this->adapter->queueText('summary');
+
+    $this->compactor->compact(COMPACT_USER, COMPACT_SERVER, $state->id, $state->runId);
+
+    expect($this->store->get(COMPACT_USER, COMPACT_SERVER)->summarizedUntil)->toBe(1); // the call itself is kept
 });

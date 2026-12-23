@@ -70,14 +70,19 @@ final class RollbackService
     public function rollbackExecution(string $executionId, User $user): RollbackSummary
     {
         $changes = ChangeRecord::query()
+            ->with('server') // one query for all; the panel refuses lazy loading in tests
             ->where('execution_id', $executionId)
-            ->whereHas('snapshots')
             ->orderByDesc('step_index')
             ->get();
 
         $done = 0;
         $skipped = 0;
         foreach ($changes as $change) {
+            if (! $change->snapshots()->exists()) {
+                // Folders, jars and archives are only in the full backup: say so instead of leaving them out.
+                $skipped += $this->changedFiles($change) ? 1 : 0;
+                continue;
+            }
             try {
                 $this->apply($change, $user, false);
                 $done++;
@@ -87,6 +92,12 @@ final class RollbackService
         }
 
         return new RollbackSummary($done, $skipped);
+    }
+
+    private function changedFiles(ChangeRecord $change): bool
+    {
+        return in_array($change->status, [ChangeStatus::Applied, ChangeStatus::VerificationPending], true)
+            && ($change->step_type->isFileStep() || in_array($change->step_type, [StepType::ContentInstall, StepType::ContentRemove, StepType::ArchiveExtract], true));
     }
 
     private function apply(ChangeRecord $change, User $user, bool $force): ChangeRecord

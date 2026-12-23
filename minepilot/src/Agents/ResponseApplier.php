@@ -11,6 +11,7 @@ use App\Models\Server;
 use App\Models\User;
 use Illuminate\Support\Str;
 use MinePilot\Ai\Dto\ChatResponse;
+use MinePilot\Ai\Dto\StopReason;
 use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\StoredMessage;
@@ -49,11 +50,15 @@ final class ResponseApplier
 
                 return;
             }
+            $text = $this->redactor->redactText($response->text);
+            if ($response->stopReason === StopReason::MAX_TOKENS && ! $response->hasToolCalls()) {
+                $text = trim($text."\n\n".__('minepilot::chat.errors.answer_cut'));
+            }
             $calls = $this->withUniqueIds($state, $ref, $response->toolCalls);
             $message = new StoredMessage(
                 (string) Str::uuid(),
                 MessageRole::Assistant,
-                $this->redactor->redactText($response->text),
+                $text,
                 $this->clock->now(),
                 $calls,
                 null,

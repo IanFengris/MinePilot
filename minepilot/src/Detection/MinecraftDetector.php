@@ -91,9 +91,10 @@ final class MinecraftDetector
         return new DetectedServer(
             $software,
             $software->edition(),
-            $publicVersion ?? $fileVersion,
-            $publicVersion === null && $fileVersion !== null,
+            $history ?? $publicVersion ?? $fileVersion, // the variable only counts at the next install; the history says what runs
+            $history !== null || ($publicVersion === null && $fileVersion !== null),
             $this->properties->allowList($values),
+            $publicVersion,
         );
     }
 

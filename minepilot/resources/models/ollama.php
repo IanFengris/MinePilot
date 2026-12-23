@@ -11,9 +11,10 @@ declare(strict_types=1);
  * Row: id, label, tier (light|standard|reasoning), context window in tokens, images, tools.
  */
 
+// OllamaChatMapper asks for this window (num_ctx); a bigger number here would let Ollama cut old messages silently.
 return [
-    ['id' => 'llama3.2', 'label' => 'Llama 3.2', 'tier' => 'light', 'context' => 131072, 'images' => false, 'tools' => true],
-    ['id' => 'llama3.1', 'label' => 'Llama 3.1', 'tier' => 'standard', 'context' => 131072, 'images' => false, 'tools' => true],
-    ['id' => 'qwen3', 'label' => 'Qwen 3', 'tier' => 'standard', 'context' => 131072, 'images' => false, 'tools' => true],
-    ['id' => 'gpt-oss', 'label' => 'gpt-oss', 'tier' => 'reasoning', 'context' => 131072, 'images' => false, 'tools' => true],
+    ['id' => 'llama3.2', 'label' => 'Llama 3.2', 'tier' => 'light', 'context' => 32000, 'images' => false, 'tools' => true],
+    ['id' => 'llama3.1', 'label' => 'Llama 3.1', 'tier' => 'standard', 'context' => 32000, 'images' => false, 'tools' => true],
+    ['id' => 'qwen3', 'label' => 'Qwen 3', 'tier' => 'standard', 'context' => 32000, 'images' => false, 'tools' => true],
+    ['id' => 'gpt-oss', 'label' => 'gpt-oss', 'tier' => 'reasoning', 'context' => 32000, 'images' => false, 'tools' => true],
 ];

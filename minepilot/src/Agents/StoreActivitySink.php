@@ -7,8 +7,11 @@ declare(strict_types=1);
 
 namespace MinePilot\Agents;
 
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Log;
 use MinePilot\Conversation\ActivityEvent;
 use MinePilot\Conversation\ConversationState;
+use MinePilot\Exceptions\StorageFailed;
 use MinePilot\Tools\Contracts\ActivitySink;
 use MinePilot\Tools\ToolContext;
 
@@ -32,6 +35,11 @@ final class StoreActivitySink implements ActivitySink
             });
         } catch (StaleAgentRun) {
             // The conversation was stopped or replaced meanwhile; the event belongs to nobody any more.
+        } catch (StorageFailed|LockTimeoutException $error) {
+            // Losing one activity line must not discard the tool's result and the jobs it still has to queue.
+            Log::channel((string) config('minepilot.log_channel'))->warning('minepilot tool activity not recorded', [
+                'conversation_id' => $ref->conversationId, 'exception' => $error::class,
+            ]);
         }
     }
 }

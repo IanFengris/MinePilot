@@ -138,7 +138,8 @@ final class ConnectionService
     }
 
     /**
-     * One card per provider the user may see. The ChatGPT card is hidden when the admin turned it off.
+     * One card per provider the user may see. The ChatGPT card is hidden when the admin turned it off,
+     * unless a sign-in is still stored: the user must be able to delete it.
      *
      * @return list<ConnectionCard>
      */
@@ -148,7 +149,7 @@ final class ConnectionService
         $cards = [];
 
         foreach (ProviderType::cases() as $provider) {
-            if ($provider === ProviderType::ChatGptPlan && ! config('minepilot.chatgpt_plan_login')) {
+            if ($provider === ProviderType::ChatGptPlan && ! config('minepilot.chatgpt_plan_login') && ! $connections->has($provider->value)) {
                 continue;
             }
             $cards[] = ConnectionCard::fromConnection($provider, $connections->get($provider->value));

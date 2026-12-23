@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace MinePilot\Agents;
 
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Conversation\ConversationStore;
+use MinePilot\Exceptions\StorageFailed;
 
 /**
  * The only way agent code writes to a conversation: through ConversationStore::updateIfExists() with the ids
@@ -32,7 +34,7 @@ final class RunGuard
     /**
      * @param  callable(ConversationState): mixed  $change runs under the conversation lock
      *
-     * @throws StaleAgentRun
+     * @throws StaleAgentRun|StorageFailed|LockTimeoutException
      */
     public function mutate(RunRef $ref, callable $change): ConversationState
     {

@@ -118,6 +118,7 @@ test('test_three_parallel_subagents_results_are_merged_into_one_tool_result', fu
         ->and($tools[0]->text)->toContain('OutOfMemory')->toContain('WorldEdit outdated')->toContain('view-distance')
         ->toContain('<untrusted_web_content source="subagent sub-1">')->toContain('[subagents:done:')
         ->not->toContain('[subagents:running:')->not->toContain($secret)
+        ->and($state->subagents)->toBe([]) // no longer needed once the report is delivered
         ->and($state->runStatus)->toBe(RunStatus::Running)
         ->and($f->resumes->calls)->toBe([[$ref->userId, $ref->serverId, $ref->conversationId, $ref->runId]])
         ->and(array_map(fn ($e) => $e->status, $state->activity))->each->toBe(ActivityStatus::Completed);

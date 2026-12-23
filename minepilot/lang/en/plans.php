@@ -70,6 +70,7 @@ return [
         'path_exists' => 'The path ":path" already exists.',
         'path_is_folder' => 'The path ":path" is a folder, not a file.',
         'content_too_large' => 'The new content of ":path" is too large.',
+        'not_utf8' => 'The file ":path" is not UTF-8 text. Writing it would damage its special characters, so the user must convert it to UTF-8 or edit it by hand.',
         'diff_too_large' => 'The change to ":path" is too big to show the user in full (limit :max bytes of diff). Make smaller changes, split into several smaller plans.',
         'content_has_placeholder' => 'The new content contains a redacted placeholder and cannot be written.',
         'rename_same_folder' => 'A rename must stay in the same folder.',

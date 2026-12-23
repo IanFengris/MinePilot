@@ -5,13 +5,24 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use MinePilot\Agents\StoreActivitySink;
+use MinePilot\Backups\RollbackService;
+use MinePilot\Conversation\ActivityEvent;
 use MinePilot\Enums\ActivityStatus;
+use MinePilot\Enums\ActivityType;
+use MinePilot\Enums\AgentRole;
+use MinePilot\Exceptions\ServerInConflict;
+use MinePilot\Plans\Execution\StepPreflight;
+use MinePilot\Plans\StepHandlerRegistry;
+use MinePilot\Tools\ToolContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Cache\ArrayStore;
 use Carbon\CarbonImmutable;
 use MinePilot\Plans\Execution\ExecutionResult;
 use MinePilot\Plans\Execution\ExecutionReporter;
 use MinePilot\Jobs\Contracts\ResumesAgent;
+use App\Enums\ServerState;
+use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
@@ -205,17 +216,39 @@ test('test_stop_requested_before_the_job_starts_cancels_the_plan', function () {
 test('test_auto_rollback_undoes_earlier_steps_when_a_later_step_fails', function () {
     $fx = (new Fx())->approve([
         Fx::writeStep(0, 'a.txt', 'A2', 'A1'),
-        Fx::writeStep(1, 'b.txt', 'B2', 'B1'),
+        Fx::writeStep(1, 'c.txt', 'C2', 'C1'),
+        Fx::writeStep(2, 'b.txt', 'B2', 'B1'),
     ]);
-    $fx->gateway->put('a.txt', 'A1')->put('b.txt', 'changed meanwhile');
+    $fx->gateway->put('a.txt', 'A1')->put('c.txt', 'C1')->put('b.txt', 'changed meanwhile');
     ServerSettings::factory()->create(['server_id' => $fx->server->id, 'auto_rollback' => true]);
 
     $fx->run();
 
     expect($fx->gateway->files['a.txt'])->toBe('A1')
+        ->and($fx->gateway->files['c.txt'])->toBe('C1')
         ->and($fx->gateway->files['b.txt'])->toBe('changed meanwhile')
         ->and(ChangeRecord::query()->where('step_index', 0)->where('execution_id', $fx->executionId)->first()->status)->toBe(ChangeStatus::RolledBack)
         ->and($fx->planStatus())->toBe(PlanStatus::Failed);
+});
+
+test('test_auto_rollback_counts_a_change_only_the_full_backup_can_undo', function () {
+    $fx = (new Fx())->approve([Fx::writeStep(0, 'a.txt', 'A2', 'A1')]);
+    ChangeRecord::factory()->create(['server_id' => $fx->server->id, 'execution_id' => $fx->executionId, 'step_type' => StepType::FileDelete, 'status' => ChangeStatus::Applied]);
+    ChangeRecord::factory()->create(['server_id' => $fx->server->id, 'execution_id' => $fx->executionId, 'step_index' => 1, 'step_type' => StepType::Power, 'status' => ChangeStatus::Applied]);
+
+    $summary = app(RollbackService::class)->rollbackExecution($fx->executionId, $fx->user);
+
+    expect([$summary->rolledBack, $summary->skipped])->toBe([0, 1]);
+});
+
+test('test_a_server_suspended_after_the_job_started_stops_the_next_step', function () {
+    $fx = (new Fx())->approve([$step = Fx::writeStep(0, 'a.txt', 'A2', 'A1')]);
+    $fx->gateway->put('a.txt', 'A1');
+    $loaded = Server::query()->findOrFail($fx->server->id);
+    Server::query()->whereKey($loaded->id)->update(['status' => ServerState::Suspended]);
+    $handler = app(StepHandlerRegistry::class)->get(StepType::FileWrite);
+
+    expect(fn () => app(StepPreflight::class)->recheck($loaded, $step, $handler))->toThrow(ServerInConflict::class);
 });
 
 test('test_job_uses_one_try_and_carries_every_id', function () {
@@ -291,8 +324,9 @@ test('test_a_snapshot_counts_with_the_bytes_it_takes_on_disk', function () {
     expect($snapshot->size_bytes)->toBe(Storage::disk('local')->size($snapshot->disk_path))->toBeGreaterThan(3000);
 });
 
-test('test_a_refused_activity_write_does_not_break_off_the_plan', function () {
-    $f = new Fx();
+/** A cache that refuses every write once $full is set. */
+function fillingCache(): ArrayStore
+{
     $store = new class () extends ArrayStore {
         public bool $full = false;
 
@@ -303,10 +337,29 @@ test('test_a_refused_activity_write_does_not_break_off_the_plan', function () {
     };
     Cache::extend('filling', fn () => Cache::repository($store));
     config(['cache.stores.filling' => ['driver' => 'filling'], 'cache.default' => 'filling']);
+
+    return $store;
+}
+
+test('test_a_refused_activity_write_does_not_break_off_the_plan', function () {
+    $f = new Fx();
+    $store = fillingCache();
     $f->approve([Fx::writeStep(0, 'a.yml', 'x', null)]);
     $store->full = true;
 
     app(ExecutionReporter::class)->step($f->request, Fx::writeStep(0, 'a.yml', 'x', null), ActivityStatus::Completed, CarbonImmutable::now());
+
+    expect($f->state()->activity)->toBe([]);
+});
+
+test('test_a_refused_activity_write_does_not_discard_a_tool_result', function () {
+    $f = new Fx();
+    $store = fillingCache();
+    $f->approve([Fx::writeStep(0, 'a.yml', 'x', null)]);
+    $store->full = true;
+    $event = new ActivityEvent('e', 'main', null, ActivityType::ToolCall, 't', ActivityStatus::Completed, CarbonImmutable::now());
+
+    app(StoreActivitySink::class)->record(new ToolContext($f->user, $f->server, $f->state(), 'main', AgentRole::Main), $event);
 
     expect($f->state()->activity)->toBe([]);
 });

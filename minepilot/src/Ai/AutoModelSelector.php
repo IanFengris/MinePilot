@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace MinePilot\Ai;
 
+use MinePilot\Ai\Dto\ModelInfo;
 use MinePilot\Conversation\ConversationState;
 use MinePilot\Enums\ChatMode;
 use MinePilot\Enums\MessageRole;
@@ -15,14 +16,14 @@ use MinePilot\Models\AiConnection;
 
 /**
  * "Auto" model choice: reasoning tier for problem words or while subagents run, standard tier in
- * Agent mode, light otherwise. Takes the first model of the tier in the connection's catalog.
+ * Agent mode, light otherwise. Takes the best bundled model of the tier that the connection offers, else its first one.
  */
 final class AutoModelSelector
 {
     /** Words in the last user message that signal a hard problem. */
     private const HARD_PROBLEM_PATTERN = '/\b(crash|error|lag|optimi[sz]e)/i';
 
-    public function __construct(private readonly ModelCatalog $catalog)
+    public function __construct(private readonly ModelCatalog $catalog, private readonly StaticModelCatalog $static)
     {
     }
 
@@ -30,12 +31,20 @@ final class AutoModelSelector
     public function pick(ConversationState $state, AiConnection $connection): string
     {
         $models = $this->catalog->forProvider($connection);
+        // Live lists come in the provider's own order; only the bundled data is "best first".
+        $ranked = array_map(static fn (ModelInfo $m): string => $m->id, $this->static->forProvider($connection->provider));
 
         foreach ($this->tierPreference($this->tier($state)) as $tier) {
-            foreach ($models as $model) {
-                if ($model->tier === $tier) {
-                    return $model->id;
+            $candidates = array_filter($models, static fn (ModelInfo $m): bool => $m->tier === $tier);
+            foreach ($ranked as $id) {
+                foreach ($candidates as $model) {
+                    if ($this->static->find($connection->provider, $model->id)?->id === $id) {
+                        return $model->id;
+                    }
                 }
+            }
+            if ($candidates !== []) {
+                return reset($candidates)->id;
             }
         }
 

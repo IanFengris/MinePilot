@@ -181,3 +181,19 @@ test('test_a_new_egg_is_not_judged_by_the_cached_result_of_the_old_one', functio
 
     expect($store->mappings[3002]->software)->toBe(ServerSoftware::Velocity);
 });
+
+test('test_the_version_that_runs_beats_a_changed_startup_variable', function () {
+    $gateway = DetectionFixtures::tree(ServerSoftware::Paper)->put('version_history.json', '{"currentVersion":"1.20.4-1-abc (MC: 1.20.4)"}');
+    $detector = DetectionFixtures::detector($gateway);
+    $server = DetectionFixtures::server(2050, 'Generic', ['MINECRAFT_VERSION' => '1.21.4']);
+
+    expect($detector->detect($server, true)->mcVersion)->toBe('1.20.4')
+        ->and($detector->detect($server, false)->mcVersion)->toBe('1.21.4'); // the history is a private file
+});
+
+test('test_an_egg_that_is_only_called_vanilla_is_not_a_minecraft_egg', function () {
+    $store = new InMemoryEggMappingStore();
+    DetectionFixtures::detector(new MinePilot\Tests\Fakes\FakeServerGateway(), $store)->detect(DetectionFixtures::server(2051, 'Terraria Vanilla'), false);
+
+    expect($store->mappings[2051]->enabled)->toBeFalse();
+});

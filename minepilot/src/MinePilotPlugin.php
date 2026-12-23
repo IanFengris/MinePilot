@@ -15,6 +15,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
 use MinePilot\Filament\App\Pages\AiConnections;
 use MinePilot\Filament\Server\Support\AssistantAssets;
@@ -124,5 +125,6 @@ final class MinePilotPlugin implements HasPluginSettings, Plugin
             'MINEPILOT_ALLOW_PRIVATE_OLLAMA' => empty($data['allow_private_ollama']) ? 'false' : 'true',
             'MINEPILOT_SEARXNG_URL' => (string) ($data['searxng_url'] ?? ''),
         ]);
+        Artisan::call('queue:restart'); // workers keep the old settings (also a switched-off permission) until they restart
     }
 }

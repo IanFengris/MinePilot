@@ -51,7 +51,10 @@ final class ConnectionActions
             ->modalHeading(fn (array $arguments): string => __('minepilot::connections.connect.heading', ['provider' => $this->provider($arguments)->label()]))
             ->modalSubmitActionLabel(__('minepilot::connections.buttons.connect'))
             ->schema(fn (array $arguments): array => $this->provider($arguments)->requiresBaseUrl()
-                ? [TextInput::make('base_url')->label(__('minepilot::connections.fields.base_url'))->helperText(__('minepilot::connections.fields.base_url_help'))->placeholder(__('minepilot::connections.fields.base_url_placeholder'))->url()->required()]
+                ? [
+                    TextInput::make('base_url')->label(__('minepilot::connections.fields.base_url'))->helperText(__('minepilot::connections.fields.base_url_help'))->placeholder(__('minepilot::connections.fields.base_url_placeholder'))->url()->required(),
+                    TextInput::make('api_key')->label(__('minepilot::connections.fields.api_key'))->helperText(__('minepilot::connections.fields.api_key_optional'))->password()->autocomplete('off'),
+                ]
                 : [TextInput::make('api_key')->label(__('minepilot::connections.fields.api_key'))->password()->autocomplete('off')->required()])
             ->action(fn (array $data, array $arguments, Action $action) => $this->run($action, fn () => $this->connections->connectWithApiKey(
                 $user(),

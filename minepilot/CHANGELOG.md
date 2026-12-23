@@ -47,6 +47,8 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - Spiget downloads work again (the old address ends at a bot check). A download without a checksum that is not a plugin
   file is deleted instead of counted as installed.
 - A plan whose exclusions do not fit into the list any more is refused instead of dropping some silently.
+- Plugin settings also reach the queue worker (it restarts after saving), so switching off private Ollama addresses
+  takes effect at once. An Ollama server can be connected with an API key.
 - Add-ons of an installed plugin are no longer reported as "already installed".
 - A plan whose background job died no longer blocks later plans and rollbacks, and its result reaches the chat's owner
   even when the chat is gone.

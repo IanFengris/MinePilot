@@ -38,6 +38,7 @@ return [
     ],
     'fields' => [
         'api_key' => 'API key',
+        'api_key_optional' => 'Only needed when your server asks for one, for example behind a reverse proxy.',
         'base_url' => 'Base URL',
         'base_url_help' => 'The address of your Ollama server, including http:// or https://.',
         'base_url_placeholder' => 'http://localhost:11434',

@@ -94,8 +94,19 @@ test('test_attachments_count_until_a_provider_answer_includes_them', function ()
     $state->messages[] = new StoredMessage('a', MessageRole::Assistant, 'ok', CarbonImmutable::now(), usage: new Usage(3000, 10));
     expect($counter->used($state, meterModel(40000)))->toBe(4001);
 
-    // Never more than the quarter of the window that is really sent.
+    // Never more than the quarter of the window that is really sent; 5000 of it are already in the provider's count.
     $state->messages[] = $attached(900000);
-    expect($counter->used($state, meterModel(40000)))->toBeGreaterThanOrEqual(14000)->toBeLessThan(14100);
+    expect($counter->used($state, meterModel(40000)))->toBeGreaterThanOrEqual(9000)->toBeLessThan(9100);
     expect(StoredMessage::fromArray($attached(7)->toArray())->attachmentTokens)->toBe(7);
+});
+test('test_an_answer_without_a_provider_count_does_not_reset_the_meter', function () {
+    $answer = static fn (int $tokens): StoredMessage => new StoredMessage('a', MessageRole::Assistant, 'ok', CarbonImmutable::now(), usage: new Usage($tokens, 0));
+    $counter = new TokenCounter();
+
+    $state = meterState(str_repeat('x', 128000));
+    $state->messages[] = $answer(0);
+    expect($counter->used($state))->toBeGreaterThan(32000);
+
+    $state->messages = [...$state->messages, $answer(50000), $answer(0)];
+    expect($counter->used($state))->toBeGreaterThan(50000);
 });

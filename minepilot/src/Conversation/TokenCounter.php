@@ -87,7 +87,7 @@ final class TokenCounter
     /**
      * Input tokens of the newest main-agent answer plus an estimate of that answer and everything added since,
      * but only while that number still describes the prompt: after a compaction the older figure is too high,
-     * so it is ignored until a newer answer arrives.
+     * so it is ignored until a newer answer arrives. An answer without a count (0) says nothing and is skipped.
      */
     private function lastProviderInput(ConversationState $state, ?ModelInfo $model): ?int
     {
@@ -103,8 +103,15 @@ final class TokenCounter
         foreach (array_reverse($state->messages) as $message) {
             $since .= $message->text.json_encode($message->toolCalls);
             $attached += $message->attachmentTokens;
-            if ($message->role === MessageRole::Assistant && $message->agentId === 'main' && $message->usage !== null) {
-                return $compactedAt !== null && $message->createdAt <= $compactedAt ? null : $message->usage->inputTokens + $this->estimate($since) + $this->sent($attached, $model);
+            if ($message->role === MessageRole::Assistant && $message->agentId === 'main' && ($message->usage->inputTokens ?? 0) > 0) {
+                if ($compactedAt !== null && $message->createdAt <= $compactedAt) {
+                    return null;
+                }
+                // The count already holds the earlier attachments, and all of them together share one limit.
+                $all = array_sum(array_map(static fn ($m): int => $m->attachmentTokens, array_slice($state->messages, $state->summarizedUntil)));
+                $added = $this->sent($all, $model) - $this->sent(max(0, $all - $attached), $model);
+
+                return $message->usage->inputTokens + $this->estimate($since) + $added;
             }
         }
 

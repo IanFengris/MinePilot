@@ -5,6 +5,9 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use MinePilot\Plans\Execution\ExecutionResult;
+use MinePilot\Plans\Execution\ExecutionReporter;
+use MinePilot\Jobs\Contracts\ResumesAgent;
 use App\Models\Subuser;
 use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
@@ -248,4 +251,38 @@ test('test_removed_minepilot_access_stops_a_queued_plan', function () {
     expect($fx->gateway->writeLog)->toBe([])
         ->and($fx->planStatus())->toBe(PlanStatus::Failed)
         ->and($fx->lastMessage())->toContain(__('minepilot::history.errors.permission_removed'));
+});
+
+test('test_a_rename_never_overwrites_a_file_created_after_approval', function () {
+    $f = new Fx();
+    $f->gateway->put('a.yml', 'old');
+    $f->approve([$f->previewed(StepType::FileRename, ['from' => 'a.yml', 'to' => 'b.yml'])]);
+    $f->gateway->put('b.yml', 'newer');
+
+    $f->run();
+
+    expect($f->gateway->renames)->toBe([])->and($f->gateway->readFile($f->server, 'b.yml'))->toBe('newer')
+        ->and($f->state()->plans['plan-1']->status)->toBe(PlanStatus::Failed);
+});
+
+test('test_stop_during_the_last_step_does_not_wake_the_agent', function (string $end) {
+    $f = new Fx();
+    $f->approve([Fx::writeStep(0, 'a.yml', 'x', null)]);
+    $f->store->update($f->user->id, $f->server->id, static fn ($s) => $s->cancelRequested = true);
+
+    $reporter = app(ExecutionReporter::class);
+    $end === 'finish' ? $reporter->finish($f->request, $f->user, ExecutionResult::completed(1, 1)) : $reporter->abandon($f->request);
+
+    expect(app(ResumesAgent::class)->calls)->toBe([])->and($f->state()->runStatus)->toBe(RunStatus::Idle);
+})->with(['finish', 'abandon']);
+
+test('test_a_snapshot_counts_with_the_bytes_it_takes_on_disk', function () {
+    $f = new Fx();
+    $old = str_repeat('a', 3000);
+    $f->gateway->put('a.yml', $old);
+    $f->approve([Fx::writeStep(0, 'a.yml', 'new', $old)])->run();
+
+    $snapshot = FileSnapshot::query()->where('server_id', $f->server->id)->firstOrFail();
+
+    expect($snapshot->size_bytes)->toBe(Storage::disk('local')->size($snapshot->disk_path))->toBeGreaterThan(3000);
 });

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use MinePilot\Attachments\Dto\Attachment;
 use MinePilot\Attachments\Dto\StoredAttachment;
+use MinePilot\Attachments\Exceptions\InvalidAttachment;
 use RuntimeException;
 
 /**
@@ -39,8 +40,12 @@ final class AttachmentStore
         $path = $this->directory($userId, $serverId).'/'.$id;
         $attachment = new Attachment($id, $name, $kind, strlen($contents), $mime);
 
-        $this->disk()->put($path, Crypt::encryptString($contents));
-        $this->disk()->put($path.self::META_SUFFIX, Crypt::encrypt([...$attachment->toArray(), 'source_path' => $sourcePath, 'granted_at' => $grantedAt]));
+        $stored = $this->disk()->put($path, Crypt::encryptString($contents))
+            && $this->disk()->put($path.self::META_SUFFIX, Crypt::encrypt([...$attachment->toArray(), 'source_path' => $sourcePath, 'granted_at' => $grantedAt]));
+        if (! $stored) {
+            $this->delete($userId, $serverId, $id); // no half attachment is left behind
+            throw new InvalidAttachment(InvalidAttachment::UPLOAD_FAILED);
+        }
 
         return $attachment;
     }

@@ -21,6 +21,11 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - PocketMine `.phar` plugins can be installed (from GitHub Releases or direct URLs).
 
 ### Fixed
+- A rename no longer overwrites a file that appeared under the new name after you approved the plan.
+- Stop pressed during the last step of a plan no longer lets the assistant carry on.
+- An attachment or conversation that could not be saved is reported instead of looking saved.
+- The snapshot size limit counts the encrypted files, so it matches the disk space used.
+- Removed or added `---` and `+++` lines are counted in the plan summary.
 - No approved plan could run: every step stopped with a PHP error before changing anything.
 - Characters such as "✅" and "Å" no longer break ChatGPT replies, file reads, logs and diffs.
 - Rolling back a rename no longer loses the file when part of its snapshots was pruned; the snapshots of a change

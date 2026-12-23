@@ -69,6 +69,16 @@ final class StepPreflight
             return;
         }
 
+        // A rename has two paths: whatever appeared under the new name since the approval must survive.
+        if ($step->type === StepType::FileRename) {
+            $target = $handler->paths($step)[1];
+            if ($this->gateway->fileExists($server, $target)) {
+                throw new FileChangedSinceProposal($target);
+            }
+
+            return;
+        }
+
         $path = $handler->paths($step)[0] ?? null;
         if ($path === null || ! $step->type->isFileStep()) {
             return;

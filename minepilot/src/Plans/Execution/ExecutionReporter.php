@@ -64,7 +64,10 @@ final class ExecutionReporter
         $text = $this->summary($result);
         $message = new StoredMessage((string) Str::uuid(), MessageRole::Assistant, $text, $this->clock->now());
 
-        $written = $this->mutate($request, static function (ConversationState $state) use ($request, $result, $message): void {
+        // Stop can land during the last step, after the executor's last look: it must still keep the agent asleep.
+        $stopped = false;
+        $written = $this->mutate($request, static function (ConversationState $state) use ($request, $result, $message, &$stopped): void {
+            $stopped = $state->cancelRequested;
             foreach ($state->plans as $key => $plan) {
                 if ($plan->id === $request->planId && $plan->executionId === $request->executionId) {
                     $state->plans[$key] = $plan->withStatus($result->status);
@@ -81,7 +84,7 @@ final class ExecutionReporter
 
         Notification::make()->title($text)->sendToDatabase($user);
 
-        if (! $result->wasCancelled()) {
+        if (! $stopped && ! $result->wasCancelled()) {
             $this->resumes->resume($request->userId, $request->serverId, $request->conversationId, $request->runId);
         }
     }
@@ -109,7 +112,9 @@ final class ExecutionReporter
         );
         $message = new StoredMessage((string) Str::uuid(), MessageRole::Assistant, $reason, $now);
 
-        $written = $this->mutate($request, static function (ConversationState $state) use ($request, $event, $message): void {
+        $stopped = false;
+        $written = $this->mutate($request, static function (ConversationState $state) use ($request, $event, $message, &$stopped): void {
+            $stopped = $state->cancelRequested;
             $changed = false;
             foreach ($state->plans as $key => $plan) {
                 if ($plan->id === $request->planId && $plan->executionId === $request->executionId
@@ -127,7 +132,7 @@ final class ExecutionReporter
             $state->cancelRequested = false;
         });
 
-        if ($written) {
+        if ($written && ! $stopped) {
             $this->resumes->resume($request->userId, $request->serverId, $request->conversationId, $request->runId);
         }
     }

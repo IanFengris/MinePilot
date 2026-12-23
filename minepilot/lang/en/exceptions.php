@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 return [
     'generic' => 'Something went wrong in MinePilot.',
+    'storage_failed' => 'The panel could not save the conversation. Check its cache and try again.',
     'access_denied' => 'You do not have permission to do that.',
     'access_denied_permission' => 'You do not have the ":permission" permission for this server.',
     'path_not_allowed' => 'The path ":path" is not allowed.',

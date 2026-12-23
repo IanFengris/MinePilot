@@ -101,7 +101,8 @@ final class BackupService
             'path' => $path,
             'disk_path' => $diskPath,
             'sha256' => $content === null ? '' : hash('sha256', $content),
-            'size_bytes' => $content === null ? 0 : strlen($content),
+            // What it takes on disk (encrypted is bigger), which is what the retention limit is about.
+            'size_bytes' => $content === null ? 0 : $this->store->size($diskPath),
             'existed' => $content !== null,
         ]);
     }

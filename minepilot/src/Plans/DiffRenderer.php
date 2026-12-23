@@ -55,10 +55,11 @@ final class DiffRenderer
     {
         $added = 0;
         $removed = 0;
-        foreach (explode("\n", $diff) as $line) {
-            if (str_starts_with($line, '+') && ! str_starts_with($line, '+++')) {
+        // The first two lines name the file. Later "---" or "+++" are changed lines, such as a YAML separator.
+        foreach (array_slice(explode("\n", $diff), 2) as $line) {
+            if (str_starts_with($line, '+')) {
                 $added++;
-            } elseif (str_starts_with($line, '-') && ! str_starts_with($line, '---')) {
+            } elseif (str_starts_with($line, '-')) {
                 $removed++;
             }
         }

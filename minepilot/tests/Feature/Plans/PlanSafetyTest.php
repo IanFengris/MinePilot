@@ -120,3 +120,10 @@ test('test_diff_of_a_latin1_file_is_valid_utf8', function () {
 
     expect(mb_check_encoding($diff, 'UTF-8'))->toBeTrue();
 });
+
+test('test_changed_lines_that_look_like_diff_headers_are_counted', function () {
+    $renderer = app(DiffRenderer::class);
+
+    expect($renderer->counts($renderer->unified('a.yml', "a: 1\n---\nb: 2\n", "a: 1\nb: 2\n++ c\n")))
+        ->toBe(['added' => 1, 'removed' => 1]);
+});

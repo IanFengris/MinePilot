@@ -5,6 +5,8 @@
 // terms; see LICENSE and NOTICE in the project root.
 declare(strict_types=1);
 
+use MinePilot\Exceptions\StorageFailed;
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -107,4 +109,17 @@ test('test_the_cache_holds_only_encrypted_text_and_a_replaced_key_starts_a_new_c
     Crypt::swap(new Encrypter(str_repeat('k', 32), 'AES-256-CBC'));
     expect($this->store->get(1, 2))->toBeNull()
         ->and($this->store->getOrCreate(1, 2)->exclusions)->toBe([]);
+});
+
+test('test_a_cache_that_cannot_write_is_an_error_not_a_silent_loss', function () {
+    Cache::extend('full', fn () => Cache::repository(new class () extends ArrayStore {
+        public function put($key, $value, $seconds)
+        {
+            return false;
+        }
+    }));
+    config(['cache.stores.full' => ['driver' => 'full'], 'cache.default' => 'full']);
+
+    expect(fn () => $this->store->update(1, 2, static function (): void {
+    }))->toThrow(StorageFailed::class);
 });

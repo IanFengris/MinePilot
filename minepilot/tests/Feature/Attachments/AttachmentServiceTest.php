@@ -268,3 +268,13 @@ test('test_delete_for_conversation_removes_all_attachments', function () {
     expect(fn () => $service->forMessage($user, $server, [$id]))->toThrow(InvalidAttachment::class);
     Storage::disk('local')->assertMissing("minepilot/attachments/7/{$server->id}/{$id}");
 });
+
+test('test_an_attachment_that_cannot_be_written_is_refused', function () {
+    $server = attServer();
+    $disk = Mockery::mock(Storage::fake('local'))->makePartial();
+    $disk->shouldReceive('put')->andReturnFalse();
+    Storage::set('local', $disk);
+
+    expect(fn () => app(AttachmentService::class)->store(attUser(7, attEverything()), $server, UploadedFile::fake()->createWithContent('a.txt', 'hello')))
+        ->toThrow(InvalidAttachment::class);
+});

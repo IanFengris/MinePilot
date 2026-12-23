@@ -10,6 +10,7 @@ namespace MinePilot\Conversation;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use MinePilot\Exceptions\StorageFailed;
 use MinePilot\Support\CacheKeys;
 use MinePilot\Support\Clock;
 
@@ -93,8 +94,11 @@ final class ConversationStore
         $state->version++;
         $state->updatedAt = $this->clock->now();
 
-        Cache::put(CacheKeys::conversation($userId, $serverId), Crypt::encrypt($state->toArray()), $this->ttl());
+        // Index first: a conversation that is missing there would survive the logout purge.
         $this->addToIndex($userId, $serverId);
+        if (! Cache::put(CacheKeys::conversation($userId, $serverId), Crypt::encrypt($state->toArray()), $this->ttl())) {
+            throw new StorageFailed();
+        }
 
         return $state;
     }
@@ -139,7 +143,10 @@ final class ConversationStore
             if (! in_array($serverId, $ids, true)) {
                 $ids[] = $serverId;
             }
-            Cache::put(CacheKeys::userIndex($userId), $ids, $this->ttl());
+            // The database cache also answers false when nothing changed, so the stored list decides.
+            if (! Cache::put(CacheKeys::userIndex($userId), $ids, $this->ttl()) && $this->index($userId) !== $ids) {
+                throw new StorageFailed();
+            }
         });
     }
 

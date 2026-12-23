@@ -50,6 +50,11 @@ final class SnapshotStore
         }
     }
 
+    public function size(string $diskPath): int
+    {
+        return $this->disk()->size($diskPath);
+    }
+
     public function delete(string $diskPath): void
     {
         $this->disk()->delete($diskPath);

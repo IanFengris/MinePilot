@@ -8,9 +8,12 @@ declare(strict_types=1);
 namespace MinePilot\Tests\Unit\Ai;
 
 use Illuminate\Support\Facades\Http;
+use MinePilot\Ai\Dto\Message;
 use MinePilot\Ai\Dto\StopReason;
+use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Ai\Providers\ChatGptPlanAdapter;
 use MinePilot\Connections\OAuth\OAuthCredentials;
+use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Exceptions\ProviderError;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -66,7 +69,8 @@ final class ChatGptPlanAdapterTest extends AdapterTestCase
         foreach (['max_output_tokens', 'temperature', 'top_p', 'user', 'previous_response_id', 'metadata'] as $forbidden) {
             $this->assertArrayNotHasKey($forbidden, $sent->data());
         }
-        $this->assertSame(['function'], array_unique(array_column($sent['tools'], 'type'))); // no web search, file search, MCP, ...
+        $this->assertSame(['namespace'], array_column($sent['tools'], 'type')); // the plan API wants grouped tools
+        $this->assertSame(['function'], array_unique(array_column($sent['tools'][0]['tools'], 'type'))); // no web search, file search, MCP, ...
         $this->assertNotContains('system', array_column($sent['input'], 'role'));
     }
 
@@ -81,6 +85,21 @@ final class ChatGptPlanAdapterTest extends AdapterTestCase
 
         $this->assertSame(StopReason::TOOL_USE, $response->stopReason);
         $this->assertSame('call_9', $response->toolCalls[0]->id);
+    }
+
+    public function test_earlier_calls_name_the_tool_namespace(): void
+    {
+        Http::fake([self::URL => Http::response($this->sse([$this->completed([])]))]);
+
+        $this->adapter()->chat($this->chatRequest([
+            new Message(MessageRole::User, 'go'),
+            new Message(MessageRole::Assistant, '', toolCalls: [new ToolCall('c1', 'read_file', [])]),
+            new Message(MessageRole::Tool, 'out', toolCallId: 'c1'),
+        ], withTool: true));
+        $sent = $this->sent();
+
+        $this->assertSame($sent['tools'][0]['name'], $sent['input'][1]['namespace']);
+        $this->assertArrayNotHasKey('namespace', $sent['input'][2]);
     }
 
     public function test_a_stream_without_completed_is_a_failure(): void

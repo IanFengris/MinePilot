@@ -37,6 +37,19 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - The Minecraft version comes from the installed server, not from a changed startup variable; eggs only called
   "Vanilla" (such as Terraria) are no longer enabled.
 - A stored ChatGPT sign-in can be deleted after the admin turned the sign-in off.
+- "Sign in with ChatGPT" sends its tools grouped the way the plan API asks for.
+- OpenRouter: Gemini 3 models can use tools again, and web search is only paid for when the model really searches.
+- Claude continues after a long web search, and a refused request says so instead of showing nothing.
+- When an answer is cut at the length limit, its incomplete tool calls no longer run; an empty answer says so.
+- The AI reviewer also works with models that think before they answer.
+- Ollama embedding models are no longer offered for chats.
+- A chat goes on after the AI provider was switched while a question or plan was waiting.
+- Spiget downloads work again (the old address ends at a bot check).
+- Add-ons of an installed plugin are no longer reported as "already installed".
+- A plan whose background job died no longer blocks later plans and rollbacks, and its result reaches the chat's owner
+  even when the chat is gone.
+- The page no longer shows errors while a backup is being restored.
+- Hidden control characters are made visible in plans and diffs, and long lines wrap.
 - The AI sees every tool result with Ollama and other providers that reuse call ids.
 - Switching from Gemini to another provider keeps an existing chat usable.
 - A small compressed web page can no longer unpack to gigabytes on the panel's disk.
@@ -93,4 +106,6 @@ First version. The automated tests pass against Pelican Panel 1.0.0; **not yet t
 - Rollback needs the create and delete permissions when it creates or deletes files.
 - Losing access to MinePilot stops a queued plan.
 - Ollama requests connect to the checked address (no DNS rebinding); host names ending in a dot are refused.
+- Redaction covers key files (`.pem`, `.key`, `id_rsa`), `.sh`, `.bat` and `.ps1` files, old Forge configs, and more token types
+  (Telegram, Slack, GitHub, Discord bots). Empty and on/off values stay readable.
 - Redaction covers `.env`, `.ini`, backup copies such as `server.properties.bak`, and diffs of `.toml` files.

@@ -43,9 +43,13 @@ final class ContextMessages
         $isMain = $agentId === self::MAIN_AGENT;
         $stored = $isMain ? array_slice($state->messages, $state->summarizedUntil) : ($state->subagents[$agentId] ?? []);
 
+        $roles = array_map(static fn (StoredMessage $message): MessageRole => $message->role, $stored);
+        $lastUser = array_key_last(array_filter($roles, static fn (MessageRole $role): bool => $role === MessageRole::User)) ?? -1;
         $messages = [];
-        foreach ($stored as $message) {
-            $messages[] = $this->convert($message, $server, $user, $model, $preview);
+        foreach ($stored as $index => $message) {
+            // Signed reasoning is only needed, and only valid for sure, inside the turn that is still running.
+            $signed = $state->provider === ProviderType::OpenRouter && $index > $lastUser;
+            $messages[] = $this->convert($message, $server, $user, $model, $preview, $signed);
         }
         $messages = $this->pairs->repair($messages);
         if ($state->provider !== ProviderType::Gemini) {
@@ -60,13 +64,20 @@ final class ContextMessages
         return $messages;
     }
 
-    private function convert(StoredMessage $stored, Server $server, User $user, ?ModelInfo $model, bool $preview): Message
+    private function convert(StoredMessage $stored, Server $server, User $user, ?ModelInfo $model, bool $preview, bool $signed): Message
     {
         $text = $this->redactor->redactText($stored->text);
 
         return match ($stored->role) {
             MessageRole::User => $this->userMessage($stored, $text, $server, $user, $model, $preview),
-            MessageRole::Assistant => new Message(MessageRole::Assistant, $text, [], array_map($this->redactCall(...), $stored->toolCalls)),
+            MessageRole::Assistant => new Message(
+                MessageRole::Assistant,
+                $text,
+                [],
+                array_map($this->redactCall(...), $stored->toolCalls),
+                null,
+                $signed ? $stored->reasoning : [],
+            ),
             default => new Message($stored->role, $text, [], [], $stored->toolCallId),
         };
     }
@@ -82,6 +93,7 @@ final class ContextMessages
             $message->images,
             array_map(static fn (ToolCall $call): ToolCall => new ToolCall($portable($call->id), $call->name, $call->arguments), $message->toolCalls),
             $message->toolCallId === null ? null : $portable($message->toolCallId),
+            $message->reasoning,
         );
     }
 

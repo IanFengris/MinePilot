@@ -282,7 +282,7 @@ return [
 
     // Reviewer agent (MC-15).
     'reviewer_input_max_chars' => 20000,
-    'reviewer_max_output_tokens' => 800,
+    'reviewer_max_output_tokens' => 4000, // includes the thinking of reasoning models
 
     // Subagents (MC-13).
     'subagent_max_per_call' => 8,

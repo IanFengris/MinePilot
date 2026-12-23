@@ -38,7 +38,7 @@ final class OpenRouterAdapterTest extends AdapterTestCase
         $this->assertSame('https://a.b', $response->citations[0]->url);
     }
 
-    public function test_sends_system_message_tools_and_web_plugin(): void
+    public function test_sends_system_message_tools_and_web_search(): void
     {
         Http::fake(['openrouter.ai/*' => Http::response(['choices' => [['message' => ['content' => '']]]])]);
 
@@ -48,8 +48,30 @@ final class OpenRouterAdapterTest extends AdapterTestCase
         $this->assertSame('Bearer test-key', $sent->header('Authorization')[0]);
         $this->assertSame(['role' => 'system', 'content' => 'You are MinePilot.'], $sent['messages'][0]);
         $this->assertSame('read_file', $sent['tools'][0]['function']['name']);
-        $this->assertSame([['id' => 'web']], $sent['plugins']);
+        $this->assertSame(['type' => 'openrouter:web_search'], $sent['tools'][1]);
+        $this->assertArrayNotHasKey('plugins', $sent->data());
         $this->assertSame(1024, $sent['max_tokens']);
+    }
+
+    public function test_signed_reasoning_goes_back_unchanged(): void
+    {
+        $details = [['type' => 'reasoning.encrypted', 'data' => 'sig==', 'format' => 'google-gemini-v1', 'index' => 0]];
+        Http::fake(['openrouter.ai/*' => Http::response(['choices' => [['message' => ['content' => 'x', 'reasoning_details' => $details]]]])]);
+
+        $response = $this->adapter()->chat($this->chatRequest());
+        $this->adapter()->chat($this->chatRequest([new Message(MessageRole::Assistant, 'x', reasoning: $response->reasoning)]));
+
+        $this->assertSame($details, $this->sent(1)['messages'][1]['reasoning_details']);
+    }
+
+    public function test_a_cut_answer_with_tool_calls_counts_as_cut(): void
+    {
+        Http::fake(['openrouter.ai/*' => Http::response(['choices' => [[
+            'message' => ['content' => null, 'tool_calls' => [['id' => 'c1', 'function' => ['name' => 'read_file', 'arguments' => '{"pa']]]],
+            'finish_reason' => 'length',
+        ]]])]);
+
+        $this->assertSame(StopReason::MAX_TOKENS, $this->adapter()->chat($this->chatRequest(withTool: true))->stopReason);
     }
 
     public function test_maps_tool_calls_both_ways(): void

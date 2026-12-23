@@ -21,6 +21,7 @@ final readonly class StoredMessage
      * @param  list<ToolCall>  $toolCalls
      * @param  list<string>  $attachmentIds
      * @param  list<Citation>  $citations
+     * @param  list<array<string, mixed>>  $reasoning  see ChatResponse::$reasoning
      */
     public function __construct(
         public string $id,
@@ -33,6 +34,7 @@ final readonly class StoredMessage
         public ?Usage $usage = null,
         public array $attachmentIds = [],
         public array $citations = [],
+        public array $reasoning = [],
     ) {
     }
 
@@ -56,6 +58,7 @@ final readonly class StoredMessage
             'usage' => $this->usage?->toArray(),
             'attachment_ids' => $this->attachmentIds,
             'citations' => array_map(static fn (Citation $c): array => $c->toArray(), $this->citations),
+            'reasoning' => $this->reasoning,
         ];
     }
 
@@ -79,6 +82,7 @@ final readonly class StoredMessage
                 static fn (array $c): Citation => Citation::fromArray($c),
                 (array) ($data['citations'] ?? []),
             )),
+            array_values((array) ($data['reasoning'] ?? [])),
         );
     }
 }

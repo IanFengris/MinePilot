@@ -191,8 +191,8 @@ final class GeminiContentMapper
     private function stopReason(array $calls, string $finish): string
     {
         return match (true) {
-            $calls !== [] => StopReason::TOOL_USE,
             $finish === self::FINISH_MAX_TOKENS => StopReason::MAX_TOKENS,
+            $calls !== [] => StopReason::TOOL_USE,
             default => StopReason::END_TURN,
         };
     }

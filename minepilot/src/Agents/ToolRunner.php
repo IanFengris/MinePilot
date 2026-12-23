@@ -88,6 +88,20 @@ final class ToolRunner
     }
 
     /**
+     * Answers every call with the same text instead of running it.
+     *
+     * @param  list<ToolCall>  $calls
+     *
+     * @throws StaleAgentRun
+     */
+    public function skipAll(RunRef $ref, array $calls, string $text): StepOutcome
+    {
+        $this->reply($ref, $calls, $text);
+
+        return $this->afterAll($ref);
+    }
+
+    /**
      * @param  list<ToolCall>  $rest the calls of the same answer that come after this one
      * @return ?StepOutcome Waiting when the tool paused the turn for the user, Stopped when Stop came meanwhile,
      *                      Continue when the tool started subagents and the rest was skipped, else null

@@ -54,6 +54,9 @@ final class ResponseApplier
             if ($response->stopReason === StopReason::MAX_TOKENS && ! $response->hasToolCalls()) {
                 $text = trim($text."\n\n".__('minepilot::chat.errors.answer_cut'));
             }
+            if (trim($text) === '' && ! $response->hasToolCalls()) {
+                $text = __('minepilot::chat.errors.no_answer');
+            }
             $calls = $this->withUniqueIds($state, $ref, $response->toolCalls);
             $message = new StoredMessage(
                 (string) Str::uuid(),
@@ -66,10 +69,9 @@ final class ResponseApplier
                 $response->usage,
                 [],
                 $response->citations,
+                $response->hasToolCalls() ? $response->reasoning : [], // only needed to continue after a tool call
             );
-            if ($message->text !== '' || $message->toolCalls !== []) {
-                $this->transcript->append($state, $message);
-            }
+            $this->transcript->append($state, $message);
         });
 
         if ($stopped) {
@@ -78,9 +80,14 @@ final class ResponseApplier
             return StepOutcome::Stopped;
         }
 
-        return $response->hasToolCalls()
-            ? $this->tools->runAll($ref, $user, $server, $role, $calls)
-            : $this->finish($ref, $user);
+        if (! $response->hasToolCalls()) {
+            return $this->finish($ref, $user);
+        }
+
+        // SECURITY: the arguments of a cut answer may be incomplete (half a file), so none of its calls run.
+        return $response->stopReason === StopReason::MAX_TOKENS
+            ? $this->tools->skipAll($ref, $calls, __('minepilot::chat.tools.skipped_cut'))
+            : $this->tools->runAll($ref, $user, $server, $role, $calls);
     }
 
     /**

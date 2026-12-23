@@ -83,6 +83,38 @@ final class AnthropicAdapterTest extends AdapterTestCase
         $this->assertStringContainsString('"input":{}', $this->sent(1)->body()); // empty arguments are an object, not a list
     }
 
+    public function test_a_paused_answer_is_continued(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::sequence()
+            ->push('{"content":[{"type":"text","text":"One "},{"type":"server_tool_use","id":"s1","name":"web_search","input":{}}],"stop_reason":"pause_turn","usage":{"input_tokens":3,"output_tokens":1}}')
+            ->push(['content' => [['type' => 'text', 'text' => 'two']], 'stop_reason' => 'end_turn', 'usage' => ['input_tokens' => 4, 'output_tokens' => 2]])]);
+
+        $response = $this->adapter()->chat($this->chatRequest(webSearch: true));
+
+        $this->assertSame(['One two', StopReason::END_TURN, 7, 3], [$response->text, $response->stopReason, $response->usage->inputTokens, $response->usage->outputTokens]);
+        $this->assertSame('assistant', $this->sent(1)['messages'][1]['role']);
+        $this->assertStringContainsString('"input":{}', $this->sent(1)->body());
+    }
+
+    public function test_an_answer_that_stays_paused_stops_after_four_calls(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [], 'stop_reason' => 'pause_turn'])]);
+
+        $this->assertSame(StopReason::MAX_TOKENS, $this->adapter()->chat($this->chatRequest())->stopReason);
+        Http::assertSentCount(4);
+    }
+
+    public function test_a_refusal_is_an_error_and_blank_text_is_left_out(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::response(['content' => [], 'stop_reason' => 'refusal'])]);
+
+        $this->assertProviderError(ProviderError::KIND_BAD_REQUEST, fn () => $this->adapter()->chat($this->chatRequest([
+            new Message(MessageRole::User, 'go'),
+            new Message(MessageRole::Assistant, "\n\n", toolCalls: [new ToolCall('t1', 'read_file', [])]),
+        ])));
+        $this->assertSame(['tool_use'], array_column($this->sent()['messages'][1]['content'], 'type'));
+    }
+
     /** @return array<string, array{0: int, 1: array<string, mixed>, 2: string}> */
     public static function errorProvider(): array
     {

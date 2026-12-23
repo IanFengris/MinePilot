@@ -54,6 +54,13 @@ final class OllamaAdapterTest extends AdapterTestCase
         $this->assertSame([], $sent->header('Authorization'));
     }
 
+    public function test_embedding_models_are_not_offered(): void
+    {
+        Http::fake([self::BASE.'/api/tags' => Http::response(['models' => [['name' => 'nomic-embed-text'], ['name' => 'bge-m3'], ['name' => 'qwen3:8b']]])]);
+
+        $this->assertSame(['qwen3:8b'], array_map(fn ($model) => $model->id, $this->adapter()->listModels()));
+    }
+
     public function test_a_huge_answer_is_cut_off(): void
     {
         config()->set('minepilot.ollama_max_response_bytes', 100);

@@ -193,11 +193,12 @@ final class OpenAiResponsesMapper
      */
     private function stopReason(array $response, array $calls): string
     {
-        if ($calls !== []) {
-            return StopReason::TOOL_USE;
-        }
         $reason = ((array) ($response['incomplete_details'] ?? []))['reason'] ?? null;
 
-        return $reason === self::INCOMPLETE_MAX_TOKENS ? StopReason::MAX_TOKENS : StopReason::END_TURN;
+        if ($reason === self::INCOMPLETE_MAX_TOKENS) {
+            return StopReason::MAX_TOKENS;
+        }
+
+        return $calls !== [] ? StopReason::TOOL_USE : StopReason::END_TURN;
     }
 }

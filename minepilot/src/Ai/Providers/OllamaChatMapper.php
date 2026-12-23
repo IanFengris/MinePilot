@@ -67,8 +67,8 @@ final class OllamaChatMapper
         }
 
         $stop = match (true) {
-            $calls !== [] => StopReason::TOOL_USE,
             ($response['done_reason'] ?? '') === self::DONE_LENGTH => StopReason::MAX_TOKENS,
+            $calls !== [] => StopReason::TOOL_USE,
             default => StopReason::END_TURN,
         };
 

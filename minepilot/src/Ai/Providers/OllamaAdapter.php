@@ -58,8 +58,11 @@ final class OllamaAdapter implements ProviderAdapter
             return $this->deps->models->forProvider(ProviderType::Ollama);
         }
 
+        // Embedding models cannot chat; "Auto" must never pick one.
+        $data = array_filter($data, static fn ($row): bool => preg_match('/embed|bert|minilm|(^|\/)bge/i', (string) (((array) $row)['name'] ?? '')) !== 1);
+
         // Context windows would need one /api/show call per model, so bundled/default values are used.
-        return array_map(fn ($row) => $this->deps->models->resolve(ProviderType::Ollama, (string) (((array) $row)['name'] ?? '')), $data);
+        return array_map(fn ($row) => $this->deps->models->resolve(ProviderType::Ollama, (string) (((array) $row)['name'] ?? '')), array_values($data));
     }
 
     public function testConnection(): ConnectionTestResult

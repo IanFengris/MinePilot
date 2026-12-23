@@ -6,21 +6,28 @@
 declare(strict_types=1);
 
 use MinePilot\Agents\AgentOrchestrator;
+use MinePilot\Agents\ProviderSource;
 use MinePilot\Agents\StepOutcome;
 use MinePilot\Ai\Dto\ChatResponse;
 use MinePilot\Ai\Dto\StopReason;
+use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Ai\Dto\Usage;
 use MinePilot\Enums\ActivityType;
 use MinePilot\Enums\AgentRole;
 use MinePilot\Enums\ChatMode;
 use MinePilot\Enums\MessageRole;
 use MinePilot\Enums\PendingType;
+use MinePilot\Enums\ProviderType;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Exceptions\ProviderError;
 use MinePilot\Jobs\RunAgentStepJob;
+use MinePilot\Models\AiConnection;
 use MinePilot\Plans\ConversationRef;
+use MinePilot\Support\CacheKeys;
+use Illuminate\Support\Facades\Cache;
 use MinePilot\Tests\Fakes\FakeProviderAdapter;
 use MinePilot\Tests\Feature\Chat\ChatFixture as F;
+use MinePilot\Tests\Feature\Chat\FakeProviderSource;
 
 test('test_text_only_turn_stores_both_messages_and_ends_idle', function () {
     $f = F::make();
@@ -255,3 +262,40 @@ test('test_an_answer_cut_at_the_length_limit_says_so', function () {
 
     expect($f->state()->messages[1]->text)->toBe(__('minepilot::chat.errors.answer_cut'));
 });
+
+test('test_an_empty_answer_says_so', function () {
+    $f = F::make();
+    $f->adapter->queue(new ChatResponse("\n", [], new Usage(1, 0), StopReason::END_TURN));
+
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi');
+
+    expect($f->state()->messages[1]->text)->toBe(__('minepilot::chat.errors.no_answer'));
+});
+
+test('test_tool_calls_of_a_cut_answer_never_run', function () {
+    $f = F::make();
+    $f->adapter->queue(new ChatResponse('', [new ToolCall('c1', 'list_directory', ['path' => '/'])], new Usage(1, 1), StopReason::MAX_TOKENS))->queueText('ok');
+
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi');
+
+    expect($f->state()->messages[2]->text)->toBe(__('minepilot::chat.tools.skipped_cut'))
+        ->and($f->state()->messages[3]->text)->toBe('ok');
+});
+
+test('test_signed_reasoning_is_only_sent_back_to_openrouter_and_only_in_the_same_turn', function (ProviderType $provider, bool $sent) {
+    $f = F::make();
+    $adapter = (new FakeProviderAdapter())
+        ->queue(new ChatResponse('', [new ToolCall('c1', 'list_directory', ['path' => '/'])], new Usage(1, 1), StopReason::TOOL_USE, [], [['data' => 'sig']]))
+        ->queueText('ok')->queueText('ok');
+    app()->instance(ProviderSource::class, new FakeProviderSource($adapter, new AiConnection(['user_id' => $f->user->id, 'provider' => $provider])));
+    Cache::put(CacheKeys::models($f->user->id, $provider->value), [[
+        'id' => 'test-model', 'label' => 'Test', 'tier' => 'standard', 'context' => 100000, 'images' => false, 'tools' => true,
+    ]], 3600);
+
+    $f->chat()->sendMessage($f->user, $f->server, 'Hi'); // the chat starts with the connection's provider, whatever the state said
+    $f->chat()->sendMessage($f->user, $f->server, 'More');
+
+    expect($f->state()->provider)->toBe($provider)
+        ->and($adapter->requests[1]->messages[1]->reasoning)->toBe($sent ? [['data' => 'sig']] : [])
+        ->and($adapter->requests[2]->messages[1]->reasoning)->toBe([]);
+})->with([[ProviderType::OpenRouter, true], [ProviderType::Anthropic, false]]);

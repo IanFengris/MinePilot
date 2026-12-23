@@ -16,6 +16,7 @@ use MinePilot\Ai\Dto\ToolCall;
 use MinePilot\Ai\Dto\ToolDefinition;
 use MinePilot\Ai\Dto\Usage;
 use MinePilot\Enums\MessageRole;
+use MinePilot\Exceptions\ProviderError;
 
 /**
  * Maps MinePilot requests/responses to and from the Anthropic Messages API shape.
@@ -23,6 +24,11 @@ use MinePilot\Enums\MessageRole;
  */
 final class AnthropicMessageMapper
 {
+    /** Stop reason of a long web search turn: the same request must be sent again with the partial answer. */
+    public const PAUSED = 'pause_turn';
+
+    private const REFUSED = 'refusal';
+
     /** Server-side web search tool (GA version; newer dated versions exist but need no extra handling). */
     private const WEB_SEARCH_TOOL = ['type' => 'web_search_20250305', 'name' => 'web_search'];
 
@@ -51,9 +57,17 @@ final class AnthropicMessageMapper
         return $payload;
     }
 
-    /** @param array<string, mixed> $response */
+    /**
+     * @param  array<string, mixed>  $response
+     *
+     * @throws ProviderError when Claude refused to answer
+     */
     public function parse(array $response): ChatResponse
     {
+        if (($response['stop_reason'] ?? '') === self::REFUSED) {
+            throw new ProviderError(ProviderError::KIND_BAD_REQUEST, 'Claude refused to answer');
+        }
+
         $text = '';
         $calls = [];
         $citations = [];
@@ -116,7 +130,7 @@ final class AnthropicMessageMapper
         foreach ($message->images as $image) {
             $blocks[] = ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $image->mimeType, 'data' => $image->base64Data]];
         }
-        if ($message->text !== '') { // empty text blocks are rejected
+        if (trim($message->text) !== '') { // empty text blocks are rejected
             $blocks[] = ['type' => 'text', 'text' => $message->text];
         }
 
@@ -126,7 +140,7 @@ final class AnthropicMessageMapper
     /** @return list<array<string, mixed>> */
     private function assistantBlocks(Message $message): array
     {
-        $blocks = $message->text !== '' ? [['type' => 'text', 'text' => $message->text]] : [];
+        $blocks = trim($message->text) !== '' ? [['type' => 'text', 'text' => $message->text]] : [];
         foreach ($message->toolCalls as $call) {
             $blocks[] = ['type' => 'tool_use', 'id' => $call->id, 'name' => $call->name, 'input' => ToolArguments::asObject($call->arguments)];
         }
@@ -138,7 +152,7 @@ final class AnthropicMessageMapper
     {
         return match ($reason) {
             'tool_use' => StopReason::TOOL_USE,
-            'max_tokens' => StopReason::MAX_TOKENS,
+            'max_tokens', 'model_context_window_exceeded', self::PAUSED => StopReason::MAX_TOKENS,
             default => StopReason::END_TURN,
         };
     }

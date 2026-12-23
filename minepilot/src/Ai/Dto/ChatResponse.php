@@ -13,6 +13,7 @@ final readonly class ChatResponse
     /**
      * @param  list<ToolCall>  $toolCalls
      * @param  list<Citation>  $citations
+     * @param  list<array<string, mixed>>  $reasoning  OpenRouter's signed reasoning, sent back unchanged while the turn runs
      */
     public function __construct(
         public string $text,
@@ -20,6 +21,7 @@ final readonly class ChatResponse
         public Usage $usage,
         public string $stopReason,
         public array $citations = [],
+        public array $reasoning = [],
     ) {
     }
 

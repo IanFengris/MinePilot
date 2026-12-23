@@ -46,6 +46,13 @@ final class PageFetcherTest extends TestCase
             ->and(fn () => WebFactory::pageFetcher()->fetch('https://example.com/missing'))->toThrow(WebFetchFailed::class);
     }
 
+    public function test_refuses_an_answer_that_is_compressed_anyway(): void
+    {
+        Http::fake(['example.com/*' => Http::response('x', 200, ['Content-Type' => 'text/plain', 'Content-Encoding' => 'br'])]);
+
+        expect(fn () => WebFactory::pageFetcher()->fetch('https://example.com/'))->toThrow(WebFetchFailed::class);
+    }
+
     public function test_blocked_urls_never_reach_the_network(): void
     {
         Http::fake();

@@ -23,8 +23,8 @@ use MinePilot\Enums\MessageRole;
  */
 final class ChatCompletionsMapper
 {
-    /** OpenRouter plugin that adds web search results to any model. */
-    private const WEB_PLUGIN = ['id' => 'web'];
+    /** OpenRouter's server tool: the model searches only when it wants to (the old "web" plugin billed every request). */
+    private const WEB_SEARCH_TOOL = ['type' => 'openrouter:web_search'];
 
     public function __construct(private readonly ProviderErrorMapper $errors)
     {
@@ -46,7 +46,7 @@ final class ChatCompletionsMapper
             ], $request->tools);
         }
         if ($request->nativeWebSearch) {
-            $payload['plugins'] = [self::WEB_PLUGIN];
+            $payload['tools'][] = self::WEB_SEARCH_TOOL;
         }
 
         return $payload;
@@ -81,6 +81,7 @@ final class ChatCompletionsMapper
             new Usage((int) ($usage['prompt_tokens'] ?? 0), (int) ($usage['completion_tokens'] ?? 0)),
             $this->stopReason($calls, (string) ($choice['finish_reason'] ?? '')),
             $this->citations($message),
+            array_values(array_filter((array) ($message['reasoning_details'] ?? []), is_array(...))),
         );
     }
 
@@ -98,6 +99,9 @@ final class ChatCompletionsMapper
                     'type' => 'function',
                     'function' => ['name' => $call->name, 'arguments' => ToolArguments::toJson($call->arguments)],
                 ], $message->toolCalls);
+            }
+            if ($message->reasoning !== []) {
+                $out['reasoning_details'] = $message->reasoning; // Gemini 3 refuses its own calls without the signature in here
             }
 
             return $out;
@@ -136,8 +140,8 @@ final class ChatCompletionsMapper
     private function stopReason(array $calls, string $finish): string
     {
         return match (true) {
-            $calls !== [] => StopReason::TOOL_USE,
             $finish === 'length' => StopReason::MAX_TOKENS,
+            $calls !== [] => StopReason::TOOL_USE,
             default => StopReason::END_TURN,
         };
     }

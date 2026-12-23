@@ -15,6 +15,7 @@ final readonly class Message
     /**
      * @param  list<ImagePart>  $images
      * @param  list<ToolCall>  $toolCalls
+     * @param  list<array<string, mixed>>  $reasoning  see ChatResponse::$reasoning
      */
     public function __construct(
         public MessageRole $role,
@@ -22,6 +23,7 @@ final readonly class Message
         public array $images = [],
         public array $toolCalls = [],
         public ?string $toolCallId = null,
+        public array $reasoning = [],
     ) {
     }
 }

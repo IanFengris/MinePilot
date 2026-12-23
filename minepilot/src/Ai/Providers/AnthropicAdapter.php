@@ -13,6 +13,7 @@ use MinePilot\Ai\Dto\ChatRequest;
 use MinePilot\Ai\Dto\ChatResponse;
 use MinePilot\Ai\Dto\ConnectionTestResult;
 use MinePilot\Ai\Dto\ModelInfo;
+use MinePilot\Ai\Dto\Usage;
 use MinePilot\Enums\ProviderType;
 use MinePilot\Exceptions\ProviderError;
 use MinePilot\Models\AiConnection;
@@ -32,6 +33,9 @@ final class AnthropicAdapter implements ProviderAdapter
     /** The models endpoint pages at 20 by default; ask for the maximum. */
     private const MODELS_PAGE_SIZE = 1000;
 
+    /** Calls for one answer when Anthropic pauses a long web search. */
+    private const MAX_CALLS = 4;
+
     private readonly string $apiKey;
 
     public function __construct(AiConnection $connection, private readonly AdapterDependencies $deps)
@@ -46,9 +50,25 @@ final class AnthropicAdapter implements ProviderAdapter
 
     public function chat(ChatRequest $request): ChatResponse
     {
-        $response = $this->deps->http->post($this->http(), self::BASE_URL.'/messages', $this->deps->anthropic->payload($request));
+        $payload = $this->deps->anthropic->payload($request);
+        // One more call may start until then, so the whole answer still fits into the job's timeout.
+        $deadline = microtime(true) + (int) config('minepilot.ai_timeout_seconds', ProviderHttp::DEFAULT_TIMEOUT_SECONDS);
+        $usage = new Usage(0, 0);
+        $content = [];
 
-        return $this->deps->anthropic->parse((array) $response->json());
+        for ($call = 1; ; $call++) {
+            $response = $this->deps->http->post($this->http(), self::BASE_URL.'/messages', $payload);
+            $body = (array) $response->json();
+            $content = [...$content, ...array_values((array) ($body['content'] ?? []))];
+            $answer = $this->deps->anthropic->parse(['content' => $content] + $body);
+            $usage = $usage->plus($answer->usage);
+
+            if (($body['stop_reason'] ?? '') !== AnthropicMessageMapper::PAUSED || $call >= self::MAX_CALLS || microtime(true) >= $deadline) {
+                return new ChatResponse($answer->text, $answer->toolCalls, $usage, $answer->stopReason, $answer->citations);
+            }
+            // Decoded as objects: an empty search input must go back as {} and not as [].
+            $payload['messages'][] = ['role' => 'assistant', 'content' => ((object) $response->object())->content ?? []];
+        }
     }
 
     public function listModels(): array

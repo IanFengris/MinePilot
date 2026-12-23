@@ -40,6 +40,9 @@ final class PageFetcher
         if (! in_array($contentType, (array) config('minepilot.web_allowed_content_types'), true)) {
             throw new WebFetchFailed('unsupported_type', 'Content type not supported');
         }
+        if (! in_array(strtolower((string) $response->header('Content-Encoding')), ['', 'identity'], true)) {
+            throw new WebFetchFailed('unsupported_type', 'Compressed answer'); // never asked for and never unpacked
+        }
         $body = $this->toUtf8($response->body, (string) $response->header('Content-Type'));
 
         if ($contentType === 'text/plain') {

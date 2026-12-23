@@ -32,6 +32,7 @@ final class ChatGptPlanAdapter implements ProviderAdapter
 {
     private const BASE_URL = 'https://api.openai.com/v1';
     private const LISTED_VISIBILITY = 'list';
+    private const NAMESPACE = 'minepilot';
 
     public function __construct(private readonly AiConnection $connection, private readonly AdapterDependencies $deps)
     {
@@ -51,10 +52,35 @@ final class ChatGptPlanAdapter implements ProviderAdapter
     {
         $payload = $this->deps->responses->payload($request, false, false);
         $payload['stream'] = true;
+        $payload = $this->withNamespace($payload);
 
         $response = $this->deps->http->post($this->http(['Accept' => 'text/event-stream']), self::BASE_URL.'/responses', $payload, true);
 
         return $this->deps->responses->parse($this->deps->sse->completedResponse($response->body()));
+    }
+
+    /**
+     * The plan API wants function tools grouped in a namespace; earlier calls must name the same one.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function withNamespace(array $payload): array
+    {
+        if (isset($payload['tools'])) {
+            $payload['tools'] = [[
+                'type' => 'namespace',
+                'name' => self::NAMESPACE,
+                'description' => 'Tools for the Minecraft server this chat is about.',
+                'tools' => $payload['tools'],
+            ]];
+        }
+        $payload['input'] = array_map(
+            static fn (array $item): array => ($item['type'] ?? '') === 'function_call' ? $item + ['namespace' => self::NAMESPACE] : $item,
+            $payload['input'],
+        );
+
+        return $payload;
     }
 
     public function listModels(): array

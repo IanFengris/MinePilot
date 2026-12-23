@@ -21,7 +21,7 @@ use MinePilot\Models\AiConnection;
  * OpenRouter with an API key, through its OpenAI-compatible chat/completions endpoint.
  *
  * API: POST https://openrouter.ai/api/v1/chat/completions, GET /api/v1/models (read from
- * openrouter.ai/docs on 2026-12-22). Web search is the "web" plugin. No HTTP-Referer is sent, so
+ * openrouter.ai/docs on 2026-12-22). Web search is the server tool "openrouter:web_search". No HTTP-Referer is sent, so
  * the panel URL is not shared; X-Title only names the app. Never logs prompts, responses or the key.
  */
 final class OpenRouterAdapter implements ProviderAdapter

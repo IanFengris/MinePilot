@@ -29,10 +29,10 @@ in [testing.md](testing.md) has passed too.
 
 Before text goes to the AI, values of keys that look secret (`password`, `pwd`, `secret`, `token`, `credential`,
 `api_key`, `access_key`, `private_key`) are replaced in `.properties`, `.conf`, `.cfg`, `.yml`, `.yaml`, `.toml`,
-`.json`, `.json5`, `.jsonc`, `.hocon`, `.xml`, `.txt`, `.sk`, `.env` and `.ini` files and their backup copies (such as `.bak` or
+`.json`, `.json5`, `.jsonc`, `.hocon`, `.xml`, `.txt`, `.sk`, `.sh`, `.bat`, `.ps1`, `.env` and `.ini` files and their backup copies (such as `.bak` or
 `.old`), also when the setting is commented out. Everything inside a group
 with such a name (`tokens:` with `discord: abc` under it) is replaced too, whatever the entries are called. `sk-…` keys, `ghp_…` tokens, JWTs, bearer tokens, passwords in URLs
-and Discord webhooks are replaced anywhere, and Velocity's `forwarding.secret` is hidden completely.
+and Discord webhooks are replaced anywhere, and Velocity's `forwarding.secret` and key files (`.pem`, `.key`, `.ppk`, `id_rsa`) are hidden completely.
 
 The AI cannot rewrite a file that contains a replaced value, because it would overwrite the real secret.
 

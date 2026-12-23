@@ -104,6 +104,11 @@ final class AgentOrchestrator
 
         $connection = $this->providers->connectionFor($user) ?? throw new NoAiConnection();
         $adapter = $this->providers->adapterFor($connection);
+        if ($state->provider !== $connection->provider) { // switched while the run waited for the user
+            $state = $this->guard->mutate($ref, static function (ConversationState $saved) use ($connection): void {
+                $saved->provider = $connection->provider;
+            });
+        }
         $model = $this->models->resolve($state, $connection);
         $built = $this->context->prepare($ref, $state, $user, $server, $role, $model);
         $tools = $this->tools->definitionsFor($state->mode, $role);

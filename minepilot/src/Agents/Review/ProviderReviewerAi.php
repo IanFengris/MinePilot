@@ -24,7 +24,7 @@ use MinePilot\Models\AiConnection;
  */
 final class ProviderReviewerAi implements ReviewerAi
 {
-    private const DEFAULT_MAX_OUTPUT_TOKENS = 800;
+    private const DEFAULT_MAX_OUTPUT_TOKENS = 4000;
 
     public function __construct(
         private readonly ConnectionService $connections,

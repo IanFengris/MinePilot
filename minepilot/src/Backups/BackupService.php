@@ -104,6 +104,8 @@ final class BackupService
             // What it takes on disk (encrypted is bigger), which is what the retention limit is about.
             'size_bytes' => $content === null ? 0 : $this->store->size($diskPath),
             'existed' => $content !== null,
+            // Nothing was changed yet; ChangeRecorder::started() clears it when the change begins.
+            'after_sha256' => $content === null ? FileSnapshot::ABSENT : hash('sha256', $content),
         ]);
     }
 

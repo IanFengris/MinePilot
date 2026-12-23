@@ -138,6 +138,9 @@ final class SnapshotRestorer
 
         if ($this->gateway->fileExists($server, $path)) {
             $this->gateway->deleteFiles($server, $this->paths->parent($path), [$this->paths->basename($path)]);
+            if ($this->gateway->fileExists($server, $path)) {
+                throw new RollbackFailed('delete_failed', ['path' => $path]);
+            }
         }
     }
 }

@@ -241,3 +241,22 @@ test('test_with_a_replaced_app_key_nothing_is_overwritten_and_no_diff_is_shown',
         ->and($fx->gateway->files['server.properties'])->toBe("new\n")
         ->and(app(ChangeDiff::class)->build($change)->diff)->toBeNull();
 });
+
+test('test_a_rollback_that_cannot_delete_the_file_is_not_a_success', function () {
+    $fx = (new Fx())->approve([new PlanStep(0, StepType::FileCreate, ['path' => 'new.txt', 'content' => 'x'], 'r', RiskLevel::Low)]);
+    $fx->run();
+    $change = ChangeRecord::query()->firstOrFail();
+    $fx->gateway->ignoreDeletes = true;
+
+    expect(fn () => app(RollbackService::class)->rollbackChange($change, $fx->user))->toThrow(RollbackFailed::class)
+        ->and($change->fresh()->status)->toBe(ChangeStatus::Applied);
+});
+
+test('test_an_unfinished_write_does_not_bring_back_a_file_someone_deleted', function () {
+    [$fx, $change] = appliedWrite();
+    $change->update(['status' => ChangeStatus::Failed, 'after_sha256' => null]);
+    $fx->gateway->files = [];
+
+    expect(fn () => app(RollbackService::class)->rollbackChange($change, $fx->user))->toThrow(RollbackConflict::class)
+        ->and($fx->gateway->files)->toBe([]);
+});

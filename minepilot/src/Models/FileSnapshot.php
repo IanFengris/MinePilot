@@ -21,7 +21,7 @@ use Database\Factories\FileSnapshotFactory;
  * @property string $disk_path
  * @property string $sha256
  * @property bool $existed
- * @property string|null $after_sha256 sha256 a rollback left here, ABSENT when it left no file, null for other changes
+ * @property string|null $after_sha256 sha256 known to be here (change not started, or left by a rollback), ABSENT = no file, null = not known
  */
 class FileSnapshot extends Model
 {

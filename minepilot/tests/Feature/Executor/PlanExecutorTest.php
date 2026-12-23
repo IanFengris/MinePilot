@@ -386,3 +386,21 @@ test('test_the_user_hears_about_a_plan_whose_chat_was_deleted_meanwhile', functi
 
     expect($f->user->notifications()->count())->toBe(1);
 });
+
+test('test_auto_rollback_does_not_bring_back_a_file_deleted_while_the_backup_ran', function () {
+    $fx = new Fx();
+    $fx->gateway->put('a.txt', 'A')->put('b.txt', 'B');
+    $fx->approve([$fx->previewed(StepType::FileDelete, ['paths' => ['a.txt', 'b.txt']])]);
+    ServerSettings::factory()->create(['server_id' => $fx->server->id, 'auto_rollback' => true]);
+    // The recheck happens after the snapshots, so the file has to vanish between the two.
+    FileSnapshot::created(function (FileSnapshot $snapshot) use ($fx): void {
+        if ($snapshot->path === 'b.txt') {
+            unset($fx->gateway->files['a.txt']);
+        }
+    });
+
+    $fx->run();
+
+    expect($fx->planStatus())->toBe(PlanStatus::Failed)
+        ->and($fx->gateway->files)->toBe(['b.txt' => 'B']);
+});

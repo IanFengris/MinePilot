@@ -55,6 +55,7 @@ return [
         'snapshot_expired' => 'The snapshot of this change was removed by the retention rules.',
         'snapshot_damaged' => 'The snapshot of this change is damaged or cannot be decrypted, so nothing was rolled back.',
         'restore_mismatch' => 'The restored file does not match the snapshot, so the rollback was stopped.',
+        'delete_failed' => '":path" could not be deleted, so the rollback was stopped.',
         'busy' => 'Another change is running on this server. Try again in a moment.',
         'step_failed' => 'Step failed: :detail',
         'step_already_attempted' => 'This step was already attempted in this run and is not repeated.',

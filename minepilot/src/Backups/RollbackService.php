@@ -130,6 +130,7 @@ final class RollbackService
         try {
             $paths = $change->snapshots()->pluck('path')->all();
             $this->backups->protect($server, $record, new BackupPlan(true, false, $paths));
+            $this->records->started($record);
             $after = $this->restorer->restore($server, $change);
             $this->rememberResult($change, $record);
             $change->update(['status' => ChangeStatus::RolledBack]);
@@ -176,8 +177,8 @@ final class RollbackService
                 $snapshot->after_sha256 !== null => ($current ?? FileSnapshot::ABSENT) !== $snapshot->after_sha256,
                 // The state MinePilot left behind is known exactly.
                 $snapshot->path === $change->target_path && $change->after_sha256 !== null => $current !== $change->after_sha256,
-                // Missing: restoring or removing it overwrites nothing.
-                $current === null => false,
+                // Missing: restoring or removing it overwrites nothing, but a write never removes a file: someone else did.
+                $current === null => $snapshot->existed && $change->step_type === StepType::FileWrite,
                 // An applied change left no file here (delete, old name of a rename); otherwise it may be untouched.
                 $snapshot->existed => $change->status === ChangeStatus::Applied || $current !== $snapshot->sha256,
                 default => $current !== $movedSha,

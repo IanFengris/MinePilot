@@ -59,6 +59,12 @@ final class ChangeRecorder
         ]);
     }
 
+    /** Call right before the change runs: from here on the files may differ from their snapshots. */
+    public function started(ChangeRecord $record): void
+    {
+        $record->snapshots()->update(['after_sha256' => null]);
+    }
+
     public function complete(ChangeRecord $record, ChangeStatus $status, ?string $afterSha256, ?string $backupUuid): void
     {
         $record->update([

@@ -97,6 +97,7 @@ final class StepRunner
         // The backup can take minutes: compare the approved base hash again so an edit made meanwhile is not overwritten (S2).
         $this->preflight->recheck($server, $step, $handler);
 
+        $this->records->started($record);
         $outcome = $handler->execute($step, $server, $user);
         if (! $outcome->success) {
             throw new StepFailed($outcome->message);

@@ -89,6 +89,12 @@ final class FakeServerGateway implements ServerGateway
 
     public bool $failDeletes = false;
 
+    /** The node says a delete worked, but the file stays. */
+    public bool $ignoreDeletes = false;
+
+    /** Runs when a power action is sent: how the server reacts at once. */
+    public ?\Closure $onPower = null;
+
     /** The download arrives, but the node's answer does not. */
     public bool $timeoutPulls = false;
 
@@ -186,6 +192,9 @@ final class FakeServerGateway implements ServerGateway
         }
         foreach ($names as $name) {
             $this->writeLog[] = 'deleteFiles:'.$name;
+            if ($this->ignoreDeletes) {
+                continue;
+            }
             $target = $this->join($root, $name);
             unset($this->files[$target], $this->directories[$target]);
             foreach (array_keys($this->files) as $file) {
@@ -232,6 +241,7 @@ final class FakeServerGateway implements ServerGateway
     {
         $this->writeLog[] = 'power:'.$action->value;
         $this->powerActions[] = $action;
+        ($this->onPower ?? static fn () => null)();
     }
 
     public function createBackup(Server $s, string $name): BackupInfo

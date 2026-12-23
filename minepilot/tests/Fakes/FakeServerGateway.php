@@ -89,6 +89,9 @@ final class FakeServerGateway implements ServerGateway
 
     public bool $failDeletes = false;
 
+    /** The download arrives, but the node's answer does not. */
+    public bool $timeoutPulls = false;
+
     public function readFile(Server $s, string $path, ?int $maxBytes = null): string
     {
         if ($this->failReads) {
@@ -211,6 +214,9 @@ final class FakeServerGateway implements ServerGateway
         $this->writeLog[] = 'pullFromUrl:'.$url;
         $this->pulls[] = ['url' => $url, 'directory' => $directory, 'fileName' => $fileName];
         $this->put($this->join($directory, $fileName), 'downloaded:'.$url);
+        if ($this->timeoutPulls) {
+            throw new GatewayFailure('unreachable');
+        }
     }
 
     public function sendCommand(Server $s, string $command): void

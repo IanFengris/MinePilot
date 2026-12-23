@@ -13,6 +13,7 @@ use MinePilot\Enums\AiPermission;
 use MinePilot\Enums\BackupKind;
 use MinePilot\Enums\StepType;
 use MinePilot\Exceptions\FileTooLarge;
+use MinePilot\Exceptions\GatewayFailure;
 use MinePilot\Exceptions\MinePilotException;
 use MinePilot\Plans\Contracts\ReportsTargetPath;
 use MinePilot\Plans\Contracts\StepHandler;
@@ -128,7 +129,16 @@ final class ContentInstallHandler implements StepHandler, ReportsTargetPath
             throw new InvalidPlan('content_exists');
         }
 
-        $this->gateway->pullFromUrl($server, $resolved->version->downloadUrl, $resolved->directory, $resolved->version->fileName);
+        try {
+            $this->gateway->pullFromUrl($server, $resolved->version->downloadUrl, $resolved->directory, $resolved->version->fileName);
+        } catch (GatewayFailure $e) {
+            if ($e->reason !== 'unreachable') {
+                throw $e;
+            }
+            // No answer in time: the node may still be downloading, so a delete that works now proves nothing.
+            $this->discard($server, $path);
+            throw new InvalidPlan('content_unconfirmed', ['path' => $path]);
+        }
 
         // SECURITY: a download that does not match the source's hash is deleted again, not left in plugins/.
         // A file that cannot be read back is unchecked, so it goes too.

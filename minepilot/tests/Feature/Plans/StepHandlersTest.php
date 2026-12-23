@@ -258,3 +258,15 @@ test('test_content_install_removes_a_download_it_cannot_check', function (bool $
     expect(fn () => $handler->execute($step, $f->server))->toThrow($failDeletes ? InvalidPlan::class : GatewayFailure::class)
         ->and($f->gateway->deleted)->toBe($failDeletes ? [] : ['plugins/WorldEdit.jar']);
 })->with([false, true]);
+
+test('test_content_install_removes_a_download_the_node_did_not_confirm', function () {
+    $f = F::make();
+    $f->resolver->result = new ResolvedContent(contentVersion(), 'plugins', true, []);
+    $handler = app(StepHandlerRegistry::class)->get(StepType::ContentInstall);
+    $step = new PlanStep(0, StepType::ContentInstall, ['source' => 'modrinth', 'project_id' => 'p', 'version_id' => 'v1'], 'r');
+    $step = $step->withPreview($handler->preview($step, $f->server));
+    $f->gateway->timeoutPulls = true;
+
+    expect(fn () => $handler->execute($step, $f->server))->toThrow(InvalidPlan::class)
+        ->and($f->gateway->deleted)->toBe(['plugins/WorldEdit.jar']);
+});

@@ -8,7 +8,7 @@ change it: files, console commands, plugins and mods, backups and power.
 
 **MinePilot 0.1.0 has never been used on a real panel.**
 
-- The automated tests pass against Pelican Panel 1.0.0 (2026-12-22). PHPStan and Pint still report issues.
+- The automated tests, PHPStan and Pint pass against Pelican Panel 1.0.0 (2026-12-23).
 - It has never been installed in a real panel or connected to a real Wings daemon.
 - No AI provider has been called for real, including "Sign in with ChatGPT".
 

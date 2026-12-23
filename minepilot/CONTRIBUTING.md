@@ -9,7 +9,7 @@ The plugin runs only inside a Pelican Panel 1.0.0 checkout at `<panel>/plugins/m
 the plugin is the `minepilot/` folder, so copy or link that folder there. [docs/testing.md](docs/testing.md) has
 the exact commands for Pint, PHPStan and Pest.
 
-Pest passes, but PHPStan and Pint still report issues; fixing those is a good first contribution.
+All three must pass before a change is merged; CI runs them too.
 
 ## Rules
 

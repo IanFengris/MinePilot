@@ -10,14 +10,12 @@ use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use MinePilot\Enums\ChangeStatus;
 use MinePilot\Enums\PlanStatus;
-use MinePilot\Enums\RiskLevel;
 use MinePilot\Enums\RunStatus;
 use MinePilot\Enums\StepType;
 use MinePilot\Models\ChangeRecord;
 use MinePilot\Models\FileSnapshot;
 use MinePilot\Models\ServerSettings;
 use MinePilot\Plans\Execution\ExecutionRequest;
-use MinePilot\Plans\PlanStep;
 use MinePilot\Tests\Feature\Executor\ExecutorFixture as Fx;
 use MinePilot\Tests\Feature\Plans\PlansFixture;
 
@@ -45,8 +43,9 @@ test('test_applies_a_file_write_with_snapshot_record_and_summary', function () {
 });
 
 test('test_backup_fails_so_nothing_is_written', function () {
-    $fx = (new Fx())->approve([new PlanStep(0, StepType::FileDelete, ['paths' => ['plugins/a.jar']], 'x', RiskLevel::High)]);
+    $fx = new Fx();
     $fx->gateway->put('plugins/a.jar', 'jar');
+    $fx->approve([$fx->previewed(StepType::FileDelete, ['paths' => ['plugins/a.jar']])]);
     $fx->gateway->failBackups = true;
 
     $fx->run();
@@ -68,6 +67,36 @@ test('test_changed_file_stops_the_plan_before_any_write', function () {
         ->and($fx->gateway->writeLog)->toBe([])
         ->and($fx->planStatus())->toBe(PlanStatus::Failed)
         ->and(ChangeRecord::query()->firstOrFail()->status)->toBe(ChangeStatus::Failed);
+});
+
+test('test_a_target_changed_after_approval_is_neither_deleted_nor_unpacked', function (StepType $type, array $params, string $path, bool $tooBigToRead) {
+    config(['minepilot.max_file_read_bytes' => $tooBigToRead ? 1 : 512000]);
+    $fx = new Fx();
+    $fx->gateway->put('keep.txt', 'k')->put($path, 'approved');
+    $fx->approve([$fx->previewed($type, $params)]);
+    $fx->gateway->put($path, 'edited later');
+
+    $fx->run();
+
+    expect($fx->gateway->files)->toBe(['keep.txt' => 'k', $path => 'edited later'])
+        ->and($fx->gateway->decompressed)->toBe([])
+        ->and($fx->planStatus())->toBe(PlanStatus::Failed);
+})->with([
+    'second file of a delete' => [StepType::FileDelete, ['paths' => ['keep.txt', 'a.txt']], 'a.txt', false],
+    'big file' => [StepType::FileDelete, ['paths' => ['a.txt']], 'a.txt', true],
+    'plugin' => [StepType::ContentRemove, ['path' => 'plugins/A.jar'], 'plugins/A.jar', false],
+    'archive' => [StepType::ArchiveExtract, ['path' => 'a.zip'], 'a.zip', false],
+]);
+
+test('test_a_folder_that_got_a_new_file_after_approval_is_not_deleted', function () {
+    $fx = new Fx();
+    $fx->gateway->put('old/a.txt', 'a');
+    $fx->approve([$fx->previewed(StepType::FileDelete, ['paths' => ['old']])]);
+    $fx->gateway->put('old/new.txt', 'n');
+
+    $fx->run();
+
+    expect($fx->gateway->files)->toHaveKeys(['old/a.txt', 'old/new.txt'])->and($fx->planStatus())->toBe(PlanStatus::Failed);
 });
 
 test('test_rerun_of_the_same_execution_does_not_write_twice', function () {

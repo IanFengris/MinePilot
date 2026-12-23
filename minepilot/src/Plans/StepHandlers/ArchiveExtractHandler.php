@@ -78,7 +78,7 @@ final class ArchiveExtractHandler implements StepHandler
         return new StepPreview(__('minepilot::plans.steps.archive_extract.summary', [
             'path' => $path,
             'folder' => $folder === '' ? __('minepilot::plans.diff.root') : $folder,
-        ]));
+        ]), null, $this->state->fingerprint($server, [$path]));
     }
 
     public function backupKind(PlanStep $step): BackupKind

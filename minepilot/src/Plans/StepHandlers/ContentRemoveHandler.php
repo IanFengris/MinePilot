@@ -73,7 +73,13 @@ final class ContentRemoveHandler implements StepHandler
 
     public function preview(PlanStep $step, Server $server): StepPreview
     {
-        return new StepPreview(__('minepilot::plans.steps.content_remove.summary', ['path' => $this->target($step)]));
+        $path = $this->target($step);
+
+        return new StepPreview(
+            __('minepilot::plans.steps.content_remove.summary', ['path' => $path]),
+            null,
+            $this->state->fingerprint($server, [$path]),
+        );
     }
 
     public function backupKind(PlanStep $step): BackupKind

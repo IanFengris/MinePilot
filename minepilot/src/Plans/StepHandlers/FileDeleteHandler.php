@@ -75,6 +75,8 @@ final class FileDeleteHandler implements StepHandler
     {
         return new StepPreview(
             __('minepilot::plans.steps.file_delete.summary', ['paths' => implode(', ', $this->targets($step))]),
+            null,
+            $this->state->fingerprint($server, $this->targets($step)),
         );
     }
 

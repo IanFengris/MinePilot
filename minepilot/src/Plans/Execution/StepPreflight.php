@@ -42,7 +42,7 @@ final class StepPreflight
         // action, PathGuard for every path), so a permission revoked after approval blocks the step.
         $this->access->assert($user, $server, $step, $handler);
 
-        $this->assertUnchanged($server, $step, $handler->paths($step)[0] ?? null);
+        $this->assertUnchanged($server, $step, $handler);
         $this->assertNoRedactedContent($step);
     }
 
@@ -54,12 +54,22 @@ final class StepPreflight
      */
     public function recheck(Server $server, PlanStep $step, StepHandler $handler): void
     {
-        $this->assertUnchanged($server, $step, $handler->paths($step)[0] ?? null);
+        $this->assertUnchanged($server, $step, $handler);
     }
 
     /** @throws FileChangedSinceProposal */
-    private function assertUnchanged(Server $server, PlanStep $step, ?string $path): void
+    private function assertUnchanged(Server $server, PlanStep $step, StepHandler $handler): void
     {
+        // Compared as a whole: these steps can have several targets, folders or files too big to read.
+        if (in_array($step->type, [StepType::FileDelete, StepType::ContentRemove, StepType::ArchiveExtract], true)) {
+            if ($step->baseSha256 === null || $handler->preview($step, $server)->baseSha256 !== $step->baseSha256) {
+                throw new FileChangedSinceProposal(implode(', ', $handler->paths($step)));
+            }
+
+            return;
+        }
+
+        $path = $handler->paths($step)[0] ?? null;
         if ($path === null || ! $step->type->isFileStep()) {
             return;
         }
